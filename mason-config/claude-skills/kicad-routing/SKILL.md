@@ -1,6 +1,6 @@
 ---
 name: kicad-routing
-description: Route a placed KiCad board. Reads the stackup and layer roles, adds the ground and power pours first, then differential pairs, sensitive nets, supply pins and slow signals, and finishes with ground vias and a clean DRC. Use this whenever Mason asks to route a PCB, run traces, add power or ground pours, route USB or other differential pairs, size or tidy traces, ground connector tabs, or fix routing DRC errors, even if they don't say "skill" or "routing". For positioning parts, the outline or silkscreen labels, use kicad-placement.
+description: Route a placed KiCad board. Reads the stackup and layer roles, adds the ground and power pours first, then differential pairs, sensitive nets, supply pins and slow signals, and finishes with ground vias and a clean DRC. Use this whenever Mason asks to route a PCB, run traces, add power or ground pours, route USB or other differential pairs, size or tidy traces, ground connector tabs, or fix routing DRC errors, even if they don't say "skill" or "routing". Also use it to review existing routing without changing it. It checks rail widths against their currents, pairs, planes, vias, pours and design rules, and reports what is wrong. Use that whenever Mason asks to review, validate, check, audit or sanity-check routing, traces, pours or a routed board before ordering. For positioning parts, the outline or silkscreen labels, use kicad-placement.
 ---
 
 # KiCad routing
@@ -8,6 +8,8 @@ description: Route a placed KiCad board. Reads the stackup and layer roles, adds
 Take a placed board to fully routed: power in pours, fast pairs matched over solid ground, neat traces, nothing unconnected, no DRC errors.
 
 Route with a script that starts from the untouched board every run. Changing one path then never leaves old copper behind.
+
+**Reviewing a board that is already routed?** Skip to [Reviewing existing routing](#reviewing-existing-routing). It checks the copper against steps 1 to 4 and changes nothing.
 
 ## Tools
 
@@ -38,7 +40,7 @@ For currents above a few hundred milliamps, work it out. For a 10 °C rise by th
 
 Start the script with `bd.unfill()`. A via added inside an old GND fill silently becomes a GND via.
 
-1. **Ground.** If Mason hasn't added it, one GND pour on all four layers, priority 0, 0.25 mm inside the board edge, with `rounded(...)` so it follows the corners. In1.Cu stays unbroken: no traces on it. Leave In2.Cu out when the power pours will cover nearly all of it, because the GND left over there is only slivers.
+1. **Ground.** If Mason hasn't added it, one GND pour on all four layers, priority 0: `bd.pour("GND", "F In1 In2 B", "GND", priority=0)`. A pour that covers the whole board is a plain four-point rectangle about 1 mm past the board edges, which is what `pour` draws when you give it no points. The zone fill cuts it back to the board and rounds the corners. Never trace the board outline or its corners with points. Run a power pour that reaches the board edge past it the same way. In1.Cu stays unbroken: no traces on it. Leave In2.Cu out when the power pours will cover nearly all of it, because the GND left over there is only slivers.
 2. **Power pours**, priority 1 or higher.
    - One pour per rail on In2.Cu, under the parts that use it.
    - Local F.Cu pours for high-current paths: connector to switch, switch to bulk cap and output.
@@ -69,6 +71,20 @@ Start the script with `bd.unfill()`. A via added inside an old GND fill silently
 
    Then stitch the outer pours to In1.Cu along pairs, beside layer changes and along the board edge.
 
+### Pour settings
+
+Mason's defaults for every copper pour. `bd.pour` sets them. If you make a zone any other way, set them yourself.
+
+| Setting | Value |
+| --- | --- |
+| Clearance | 0.16 mm |
+| Minimum width | 0.16 mm |
+| Pad connections | Reliefs for PTH |
+| Thermal relief gap | 0.5 mm |
+| Thermal spoke width | 0.5 mm |
+| Corner smoothing | Chamfer, 0.25 mm |
+| Remove islands | Always |
+
 ### Neatness
 
 - Only 45° and 90° segments. `check` lists any other angle.
@@ -84,13 +100,13 @@ Each run: save to scratch, then `drc --refill`, which fills the zones and saves 
 | DRC says | Fix |
 | --- | --- |
 | Starved thermal | The pour reaches a through-hole pad from one side. Extend it around the pad |
-| Copper to edge at a corner | The pour has square corners on a rounded board. Use `rounded(...)` |
+| Copper to edge, short by about 0.003 mm at a corner | The outline is one rounded rectangle, which KiCad 10 fills slightly too close to. Redraw the same outline as lines and arcs, as `bd.outline` does. Don't pull the pour in |
 | Short on a new via | A stale fill re-netted it. Call `unfill()` first |
 | Clearance beside a pad | Move the via or trace. Don't loosen the rule |
 
 Then:
 
-- `check`: pair lengths, widths and layers; odd angles; vias near SMD pads; and the filled pieces of each zone. Investigate a rail that fills as more than one piece, or an In1.Cu plane that isn't one piece.
+- `check`: pair lengths, widths and layers; odd angles; vias near SMD pads; and the filled pieces of each zone. It lists the pads and vias on each piece. Investigate a FLOATING piece, a rail that fills as more than one piece, or an In1.Cu plane that isn't one piece.
 - `shots`: read the pictures of every copper layer. The `.nets.png` ones color each net, so use them to judge pours. Look for planes cut into strips by a row of vias, pours squeezed thin where they carry current, and anything untidy.
 - `diff` against `base/`: no parts moved unless you meant it.
 
@@ -107,4 +123,37 @@ Metal tabs with no net are soldered down but floating. Grounding them adds holdi
 - Every change to copper Mason drew, and any new design rule.
 - What wasn't checked. DRC doesn't prove impedance, current capacity or heat, so say if those weren't simulated or measured.
 
+Don't mention old or outdated fabrication files, such as a `production` folder from an earlier revision. Mason always exports new ones right before ordering.
+
 If Mason asks whether the pairs are real: KiCad saves pairs as ordinary tracks and recognizes them by matching net names (`D+`/`D-` or `_P`/`_N`). `pair` uses the net class width and gap, so they don't need redoing in KiCad's pair tool.
+
+## Reviewing existing routing
+
+Hold copper drawn by Mason, an earlier session or anyone else to the same standard as new copper. A clean DRC is one input, not the verdict: it can't see a rail too thin for its current or a pair on the wrong layer. Work on a scratch copy and don't edit the board until Mason has seen the findings.
+
+This review covers copper. If Mason asked about the whole board, run the review in `kicad-placement` first and give one report, as it describes.
+
+1. **Settle the scope.** Read the project's docs first. Ask in one round only what is open, such as the current on a rail that no doc or datasheet gives. Never fill one in with a guess.
+2. **Write the copper table before you look at the tracks**, from the datasheets, schematic and template, as in steps 1 and 2. Once you have seen the copper you will write down what is there. For each rail: worst-case current, width or pour, and vias per layer change. For each pair and sensitive net: class, layer, length limit, and what to keep away from it. For each exposed pad: its net, via count and the heat it has to carry.
+3. **Check the rules before you trust DRC.** Compare the `.kicad_dru`, and `rules`, `rule_severities` and `drc_exclusions` in the `.kicad_pro`, with the template. Report a missing or loosened rule, and every exclusion. KiCad itself ignores `footprint_filters_mismatch`, `footprint_type_mismatch`, `missing_courtyard`, `track_not_centered_on_via` and `tuning_profile_track_geometries`, so report any other ignored check. A board older than the template differs everywhere. Report that once, then judge each DRC error against the template's limits.
+4. **Run `check` and `drc`, then `drc --refill`, then `check` again.** If a zone's area or piece count changes, the saved fills are out of date. Report it, since the board needs a refill and a save in KiCad before it is exported. For a zone in several pieces, `check` lists the pads and vias each one touches. Look for a FLOATING piece, and for a ground or supply pad cut off from the pins it serves except through vias.
+5. **Compare `copper` with your table**, net by net. It lists each net's track widths, layers, vias and zones, then each zone's settings against [Pour settings](#pour-settings). Track width says nothing about a pour, so find the narrowest place the current crosses in the `.nets.png` pictures and measure it there. `shots` prints their scale.
+6. **Read `shots`** for what no command reports:
+   - In1.Cu unbroken under every fast signal, and no B.Cu signal across a gap between In2.Cu pours.
+   - Each supply runs pin, then cap, then via.
+   - Every GND pad has a via close by, and exposed pads have enough.
+   - Feedback and crystal traces stay away from switching copper.
+   - The points under Neatness.
+
+**Report** findings first, most serious first, in groups:
+
+| Group | Examples |
+| --- | --- |
+| **Breaks the board** | Unconnected net, short, exposed pad on no net, spacing under JLC's limit, copper too thin for its current |
+| **Out of spec** | Pair off its class width or over its length limit, a slot in the plane under a fast signal, feedback beside the SW node, too few thermal vias |
+| **Rules and fills** | Missing design rule, DRC exclusion, out-of-date zone fill |
+| **Style** | Odd angles, uneven spacing, pour settings, floating connector tabs |
+
+Give each one its net and position, what is wrong, the evidence (datasheet page, calculation, measured value or DRC line), and the fix. If the cause is the placement or the schematic, say so and propose the change there instead of a workaround in copper. Then list what you checked, what you skipped and why, every *verify* left, and what DRC can't prove, as under Report above.
+
+Then ask which findings to fix. Fixes follow Changing a board later in `kicad-placement/SKILL.md`: keep all other copper, change only what Mason picked, then run step 4.

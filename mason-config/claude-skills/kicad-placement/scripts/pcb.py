@@ -6,7 +6,8 @@ Run with KiCad's own Python, which has pcbnew:
   dump BOARD                    parts, courtyards, pads, nets, zones, net classes
   gaps BOARD U1.5=C1.1 ...      copper gap in mm between pad pairs, worst first
   drc BOARD [--refill]          DRC with schematic parity, summarized (--refill fills zones and saves)
-  check BOARD [GRID]            grid, pairs, odd angles, vias near SMD pads, zone fills
+  check BOARD [GRID]            grid, pairs, odd angles, vias near SMD pads, zone fills and what each separate piece touches
+  copper BOARD                  per net: track widths and lengths, layers, vias, zones; then each zone's settings
   diff OLD NEW                  what changed between two boards
   shots BOARD OUTDIR [LAYER..]  per copper layer: LAYER.png as plotted and LAYER.nets.png colored by net, plus 3D top and bottom
   install NEW REPO BASE         copy any project file NEW over REPO, only if REPO still matches BASE
@@ -22,16 +23,6 @@ import pcbnew
 MM, mm = pcbnew.FromMM, pcbnew.ToMM
 LAYERS = {"F": pcbnew.F_Cu, "In1": pcbnew.In1_Cu, "In2": pcbnew.In2_Cu, "B": pcbnew.B_Cu}
 CLI = os.path.join(os.path.dirname(sys.executable), "kicad-cli.exe" if os.name == "nt" else "kicad-cli")
-
-
-def rounded(x0, y0, x1, y1, r, steps=6):
-    """Points of a rounded rectangle, for a pour that follows a rounded board outline."""
-    pts = []
-    for cx, cy, a0 in ((x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)):
-        for k in range(steps + 1):
-            a = math.radians(a0 + 90 * k / steps)
-            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
-    return pts
 
 
 def offset(line, d):
@@ -98,9 +89,20 @@ class Board:
 
     def outline(self, x0, y0, x1, y1, r=1.0):
         assert not [d for d in self.b.GetDrawings() if d.GetLayer() == pcbnew.Edge_Cuts], "board already has an outline"
-        s = pcbnew.PCB_SHAPE(self.b, pcbnew.SHAPE_T_RECT)
-        s.SetStart(self.v(x0, y0)); s.SetEnd(self.v(x1, y1)); s.SetCornerRadius(MM(r))
-        s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(MM(0.05)); self.b.Add(s)
+        # Lines and arcs, not one rounded rectangle: KiCad 10 fills zones about 0.003 mm too close to a
+        # rounded rectangle's corners, and DRC then reports copper_edge_clearance errors.
+        def add(kind, *pts):
+            s = pcbnew.PCB_SHAPE(self.b, kind)
+            if kind == pcbnew.SHAPE_T_ARC:
+                s.SetArcGeometry(*(self.v(*p) for p in pts))
+            else:
+                s.SetStart(self.v(*pts[0])); s.SetEnd(self.v(*pts[1]))
+            s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(MM(0.05)); self.b.Add(s)
+        for a, c in (((x0 + r, y0), (x1 - r, y0)), ((x1, y0 + r), (x1, y1 - r)), ((x1 - r, y1), (x0 + r, y1)), ((x0, y1 - r), (x0, y0 + r))):
+            add(pcbnew.SHAPE_T_SEGMENT, a, c)
+        k = r * (1 - math.sqrt(0.5))
+        for cx, cy, sx, sy in ((x1, y0, -1, 1), (x1, y1, -1, -1), (x0, y1, 1, -1), (x0, y0, 1, 1)):
+            add(pcbnew.SHAPE_T_ARC, (cx + sx * r, cy), (cx + sx * k, cy + sy * k), (cx, cy + sy * r))
 
     def text(self, s, x, y, angle=0, align="center", size=1.0, stroke=0.15, back=False):
         """Silkscreen text. align is the side of the text that sits at x: left, center or right."""
@@ -159,14 +161,26 @@ class Board:
         self.track(left, width, *offset(center, -d), layer=layer)
         self.track(right, width, *offset(center, d), layer=layer)
 
-    def pour(self, net, layers, name, pts, priority=1, clearance=0.16, min_width=0.16):
-        """Copper pour. Higher priority wins, so a GND flood is 0 and power pours are 1 or more."""
+    def pour(self, net, layers, name, pts=None, priority=1, clearance=0.16, min_width=0.16):
+        """Copper pour with Mason's default zone settings. Higher priority wins, so a GND flood is 0 and
+        power pours are 1 or more. Leave pts out to cover the whole board: a plain rectangle 1 mm past the
+        board edges. The fill stops at the copper-to-edge limit and rounds the corners by itself. Run a power
+        pour that reaches the edge past it the same way."""
+        if pts is None:
+            polys = pcbnew.SHAPE_POLY_SET()
+            assert self.b.GetBoardPolygonOutlines(polys, False) and polys.OutlineCount(), "board has no closed outline"
+            bb = polys.BBox()
+            (x0, y0), (x1, y1) = self.rel(bb.GetPosition()), self.rel(bb.GetEnd())
+            pts = [(x0 - 1, y0 - 1), (x1 + 1, y0 - 1), (x1 + 1, y1 + 1), (x0 - 1, y1 + 1)]
         z = pcbnew.ZONE(self.b)
         ls = pcbnew.LSET()
         for l in layers.split():
             ls.AddLayer(LAYERS[l])
         z.SetLayerSet(ls); z.SetNet(self.net(net)); z.SetZoneName(name); z.SetAssignedPriority(priority)
         z.SetLocalClearance(MM(clearance)); z.SetMinThickness(MM(min_width))
+        z.SetPadConnection(pcbnew.ZONE_CONNECTION_THT_THERMAL)
+        z.SetThermalReliefGap(MM(0.5)); z.SetThermalReliefSpokeWidth(MM(0.5))
+        z.SetCornerSmoothingType(pcbnew.ZONE_SETTINGS.SMOOTHING_CHAMFER); z.SetCornerRadius(MM(0.25))
         z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         o = z.Outline(); o.NewOutline()
         for x, y in pts:
@@ -302,6 +316,47 @@ def cmd_check(path, grid="0.25"):
         for l in z.GetLayerSet().Seq():
             fp = z.GetFilledPolysList(l)
             print(f"zone {z.GetNetname()} {z.GetZoneName()} {b.GetLayerName(l)}: {fp.OutlineCount()} filled pieces, {fp.Area() / 1e12:.1f} mm2")
+            if fp.OutlineCount() < 2:
+                continue
+            mine = [(f"{f.GetReference()}.{p.GetNumber()}", p) for f in b.GetFootprints() for p in f.Pads() if p.GetNetname() == z.GetNetname() and p.IsOnLayer(l)]
+            for i in range(fp.OutlineCount()):
+                one = pcbnew.SHAPE_POLY_SET(fp.Outline(i))
+                for h in range(fp.HoleCount(i)):
+                    one.AddHole(fp.Hole(i, h))
+                bb, near = one.BBox(), MM(0.01)
+                pads = sorted({n for n, p in mine if p.GetEffectiveShape(l).Collide(one, near)})
+                nv = sum(v.GetNetname() == z.GetNetname() and v.IsOnLayer(l) and v.GetEffectiveShape(l).Collide(one, near) for v in vias)
+                print(f"  piece {i + 1}: {one.Area() / 1e12:.1f} mm2, x {mm(bb.GetLeft()):.1f}..{mm(bb.GetRight()):.1f} y {mm(bb.GetTop()):.1f}..{mm(bb.GetBottom()):.1f},"
+                      f" {nv} vias, pads {' '.join(pads) or 'none'}" + ("" if pads or nv else "  FLOATING"))
+
+
+def cmd_copper(path):
+    b = pcbnew.LoadBoard(path)
+    widths, vias, zones, pads = (collections.defaultdict(collections.Counter) for _ in range(4))
+    for t in b.GetTracks():
+        if t.GetClass() == "PCB_VIA":
+            vias[t.GetNetname()][f"{mm(t.GetWidth(pcbnew.F_Cu)):g}/{mm(t.GetDrill()):g}"] += 1
+        else:
+            widths[t.GetNetname()][t.GetLayerName(), round(mm(t.GetWidth()), 3)] += mm(t.GetLength())
+    for z in b.Zones():
+        for l in z.GetLayerSet().Seq():
+            zones[z.GetNetname()][b.GetLayerName(l)] += 1
+    for f in b.GetFootprints():
+        for p in f.Pads():
+            pads[p.GetNetname()][f.GetReference()] += 1
+    for n in sorted(set(widths) | set(vias) | set(zones) | {n for n in pads if sum(pads[n].values()) > 1} - {""}):
+        print(f"{n or '(no net)'}: {sum(pads[n].values())} pads | tracks",
+              ", ".join(f"{l} {w:g} wide {d:.1f} long" for (l, w), d in sorted(widths[n].items())) or "none",
+              "| vias", ", ".join(f"{c}x {s}" for s, c in vias[n].items()) or "none", "| zones", " ".join(sorted(zones[n])) or "none")
+    connect = {v: k[16:].lower() for k, v in vars(pcbnew).items() if k.startswith("ZONE_CONNECTION_")}
+    smooth = {v: k[10:].lower() for k, v in vars(pcbnew.ZONE_SETTINGS).items() if k.startswith("SMOOTHING_")}
+    island = {v: k[20:].lower() for k, v in vars(pcbnew).items() if k.startswith("ISLAND_REMOVAL_MODE_")}
+    for z in b.Zones():
+        if z.GetIsRuleArea():
+            print("rule area", z.GetZoneName(), [b.GetLayerName(l) for l in z.GetLayerSet().Seq()]); continue
+        print(f"zone {z.GetNetname()} {z.GetZoneName()}: clearance {mm(z.GetLocalClearance() or 0):g}, min width {mm(z.GetMinThickness()):g},"
+              f" pads {connect.get(z.GetPadConnection(), z.GetPadConnection())}, relief gap {mm(z.GetThermalReliefGap()):g}, spoke {mm(z.GetThermalReliefSpokeWidth()):g},"
+              f" corners {smooth.get(z.GetCornerSmoothingType(), z.GetCornerSmoothingType())} {mm(z.GetCornerRadius()):g}, islands {island.get(z.GetIslandRemovalMode(), z.GetIslandRemovalMode())}")
 
 
 def cmd_diff(old, new):
@@ -361,7 +416,8 @@ def net_picture(path, layer, png, size=1600):
 
 def cmd_shots(path, outdir, *layers):
     os.makedirs(outdir, exist_ok=True)
-    for l in layers or ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"):
+    b = pcbnew.LoadBoard(path)
+    for l in layers or [b.GetLayerName(i) for i in b.GetEnabledLayers().CuStack()]:
         svg = os.path.join(outdir, l + ".svg")
         extra = ",F.Mask,F.Silkscreen,F.Courtyard,B.Courtyard" if l == "F.Cu" else ""
         subprocess.run([CLI, "pcb", "export", "svg", "--mode-single", "--page-size-mode", "2", "--exclude-drawing-sheet",
@@ -371,7 +427,8 @@ def cmd_shots(path, outdir, *layers):
                             "p.get_pixmap(matrix=pymupdf.Matrix(s,s)).save(sys.argv[2])", svg, svg[:-3] + "png"], capture_output=True, text=True)
         print(svg[:-3] + "png" if r.returncode == 0 else svg + "  (no PNG: pip install pymupdf)")
         if net_picture(path, l, svg[:-3] + "nets.png"):
-            print(svg[:-3] + "nets.png")
+            bb = b.GetBoardEdgesBoundingBox()
+            print(svg[:-3] + f"nets.png  ({1600 / mm(max(bb.GetWidth(), bb.GetHeight())):.1f} px per mm, top left is {mm(bb.GetX()):.2f},{mm(bb.GetY()):.2f})")
     for side in ("top", "bottom"):
         png = os.path.join(outdir, side + ".png")
         subprocess.run([CLI, "pcb", "render", "--side", side, "-w", "1500", "--height", "1400", "-o", png, path], check=True, capture_output=True)

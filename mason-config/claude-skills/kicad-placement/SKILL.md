@@ -1,6 +1,6 @@
 ---
 name: kicad-placement
-description: Place the parts on a KiCad board so it can be routed. Reads the datasheets for layout rules, plans the floorplan, places every part densely on a grid, then adds the outline, board label, and silkscreen labels for pin headers and off-board connectors. Use this whenever Mason asks to place, arrange or lay out parts on a PCB, says a board was just updated from its schematic, wants a board made denser or snapped to a grid, or wants connector, header or board labels added, even if they don't say "skill" or "placement". For traces, pours and differential pairs, use kicad-routing.
+description: Place the parts on a KiCad board so it can be routed. Reads the datasheets for layout rules, plans the floorplan, places every part densely on a grid, then adds the outline, board label, and silkscreen labels for pin headers and off-board connectors. Use this whenever Mason asks to place, arrange or lay out parts on a PCB, says a board was just updated from its schematic, wants a board made denser or snapped to a grid, or wants connector, header or board labels added, even if they don't say "skill" or "placement". Also use it to review an existing placement without changing it. It checks the parts, outline and labels against the datasheets and house rules, and reports what is wrong. Use that whenever Mason asks to review, validate, check, audit or sanity-check a placement, layout or board before routing or ordering. For traces, pours and differential pairs, use kicad-routing.
 ---
 
 # KiCad placement
@@ -9,9 +9,11 @@ Take a board whose parts are loaded but not placed, and leave it ready to route:
 
 The placement is a script, not hand edits. Moving one part then means changing one line and rerunning, and every check runs again.
 
+**Reviewing a board that is already placed?** Skip to [Reviewing an existing placement](#reviewing-an-existing-placement). It checks the board against steps 1 to 5 and changes nothing.
+
 ## Tools
 
-`scripts/pcb.py` has the commands (`dump`, `gaps`, `drc`, `check`, `diff`, `shots`, `install`) and the `Board` class that a board script imports. Read its docstring first. Run it with KiCad's Python:
+`scripts/pcb.py` has the commands (`dump`, `gaps`, `drc`, `check`, `copper`, `diff`, `shots`, `install`) and the `Board` class that a board script imports. Read its docstring first. Run it with KiCad's Python:
 
 ```bash
 PY="/c/Program Files/KiCad/10.0/bin/python.exe"
@@ -27,7 +29,7 @@ Run `drc` once before you change anything. Issues already there, such as footpri
 1. `dump` the board: parts, where each courtyard sits around its origin, pad positions, nets and net classes.
 2. Read the project's docs for the board (its README, and Part notes in `part-selection.md` or similar).
 3. Read the template README for the stackup and layer roles. For Arkholme boards that is `_templates/JLCPCB 4-Layer/README.md` (or 2-Layer) in the EDA repo.
-4. Read the layout section, layout example, pin descriptions and typical application of each IC, crystal, connector, and protection part's datasheet. In the EDA repo these are in `<Vendor>/datasheets/`. Look for an errata sheet, layout guide or hardware checklist from the maker too, and read the layout figures as images.
+4. Read the layout section, layout example, pin descriptions and typical application of each IC, crystal, connector, and protection part's datasheet. `python ~/.claude/skills/kicad-schematic/scripts/sch.py find PART` lists the EDA repo's copy. Look for an errata sheet, layout guide or hardware checklist from the maker too, and read the layout figures as images.
 
 Write a table of every rule you find, with part, rule and source page. For each IC answer:
 
@@ -63,6 +65,7 @@ Place in this order: connectors, main IC, the parts its datasheet ties to it, pr
 - **Repeated blocks share one layout.** Place the first port or channel as offsets from its connector, then reuse the offsets.
 - **Keep it dense.** Courtyards may touch but not overlap. Leave gaps only for a trace channel or vias you can name. When the layout is done, look for empty areas bigger than a small part and close them up.
 - **Leave a strip for labels** beside edge connectors and headers: about 1.5 mm for one line of text, 3 mm for a name plus pin labels.
+- **Fiducials:** check the Fiducials section of `~/.claude/rules/kicad.md` for whether this board needs them, and give them their corners before the board gets tight. If they are needed but not in the schematic, tell Mason, since they come in through it.
 - **Hand-soldered through-hole parts** need room for an iron and can go on the back when the schematic or footprint puts them there. Keep the side a part is already on unless there is a reason to change it.
 
 ## 3. Pick the grid
@@ -123,3 +126,48 @@ Then loop until all of these hold:
 Keep the scratch script; `kicad-routing` and later label changes start from the same coordinates.
 
 **Report:** final size and grid, a short table of where the important parts went and why, what routing must respect (keep-outs, solid ground, vias under parts), the rules that weren't from a datasheet, and what wasn't checked. Don't change the schematic or swap pins without asking.
+
+Don't mention old or outdated fabrication files, such as a `production` folder from an earlier revision. Mason always exports new ones right before ordering.
+
+## Reviewing an existing placement
+
+Hold a board placed by Mason, an earlier session or anyone else to the same standard as a new one. Its README, labels and earlier reports are claims to check, not sources. Work on a scratch copy, set up as in Tools, and don't edit the board until Mason has seen the findings.
+
+This review covers the parts, outline and labels. If the board has tracks, or Mason asked about the whole board, run the review in `kicad-routing` too. Give one report, with a finding that fits both under the heading where its fix belongs. Neither review checks the circuit, part choices or footprint land patterns. The one in `kicad-schematic` does, so say that it hasn't been run if Mason is about to order.
+
+1. **Settle the scope.** Read the project's docs first. Ask in one round only what is open, such as whether more of the board will be made, which decides fiducials.
+2. **Write the rule table from the datasheets before you look at the layout**, as in step 1. Once you have seen where the parts sit you will write down what is there. Take reference designators and nets from the schematic with `sch.py bom` and `sch.py nets`, because `dump` also prints positions. Give each rule a way to check it: a pad pair for `gaps`, or what to look for in a picture.
+3. **Run `drc`, `check`, `gaps` and `shots`.**
+   - Datasheets rarely give a distance. Compare each gap with the shortest the two courtyards allow, and say when a distance is your judgment.
+   - A DRC error between two pads of one part is a footprint or net fault, not a placement one. Compare that footprint with the datasheet's land pattern, and report it under Breaks the board.
+   - If `check` lists nearly every part as off the grid, the board was placed on another one. Try `check BOARD 0.1` and `check BOARD 0.254`, and report only the parts off the grid it uses.
+4. **Check the floorplan** against step 2 and the Common circuits table: connector direction, pair pin order, heat, keep-outs, room for hand soldering, fiducials.
+5. **Check every label against the net on its pin**, from `dump`, and not against the README. Then check the outline, polarity marks, text size and board label as in step 5.
+6. **Check that it routes.** On an unrouted board, trace the hard parts on a scratch copy as in step 4. On a routed one, look for detours and extra vias that a better placement would remove.
+
+**Report** findings first, most serious first, in groups:
+
+| Group | Examples |
+| --- | --- |
+| **Breaks the board** | Wrong label on a power pin, a connector that can't be plugged in, parts that collide, a footprint on the wrong side |
+| **Against the datasheet** | Supply cap far from its pin, crystal beside a switching node, a pair that must cross, no room for thermal vias |
+| **Assembly** | No room for an iron, fiducials missing on a board that needs them |
+| **Style** | Grid, density, label position and size, visible designators |
+
+Give each one its reference designators, what is wrong, the evidence (datasheet page, measured gap or DRC line), and the fix. Say which fixes also mean rerouting. Then list what you checked, what you skipped and why, the rules that weren't from a datasheet, and every *verify* left.
+
+Then ask which findings to fix. Fixes follow [Changing a board later](#changing-a-board-later), and change only what Mason picked.
+
+## Changing a board later
+
+Once a board has been edited in KiCad, or when there is no script for it, the board file is the source. Rerunning an old script would throw that work away. Take a fresh `base/` from the repo and write a short script that changes only what was asked:
+
+```python
+bd = Board(sys.argv[1], origin=(133.5, 90), grid=0.25)
+bd.parts["C3"].SetPosition(bd.v(0.25, -3.0))            # SetOrientationDegrees(90) turns it
+for t in [t for t in bd.b.GetTracks() if t.GetNetname() == "Net-(U1-CPA)"]:
+    bd.b.Remove(t)                                      # old copper stays behind when a part moves
+bd.save(sys.argv[2])
+```
+
+Don't use `place` here. It needs every part in its table and hides designators. On a routed board, call `bd.unfill()` first, and reroute each net you disturbed as `kicad-routing` does. Finish as in step 6, and confirm with `diff` that nothing else moved.
