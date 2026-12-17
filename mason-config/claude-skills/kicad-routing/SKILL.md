@@ -59,7 +59,7 @@ Start the script with `bd.unfill()`. A via added inside an old GND fill silently
 4. **Sensitive nets:** crystal, bias resistor, feedback, filter pins. Short, F.Cu, nothing beside or under them. Take a feedback sense line from the output cap and keep it away from the SW node and inductor.
 5. **Supply pins:** pin, then cap, then via to the rail. The via goes on the far side of the cap from the pin.
 6. **Slow signals.** F.Cu where there's a clear path, otherwise B.Cu. Run B.Cu groups as parallel lines with even spacing.
-7. **Ground vias.** Every GND pad gets one close by. Exposed pads get the count the datasheet asks for; add vias if the footprint has fewer. They need solid copper, not thermal spokes. The JLCPCB template's rule for through-hole pads also puts spokes on vias that are built into a footprint, so look at them in the B.Cu picture. If they have spokes, propose this rule at the end of the `.kicad_dru`:
+7. **Ground vias.** Every GND pad gets one close by. Exposed pads get the count the datasheet asks for; add vias if the footprint has fewer. They need solid copper, not thermal spokes. Vias built into the footprint count as through-hole pads, and only the JLCPCB template's last rule keeps them solid. Boards made before 2026-12-16 may not have it. If the `.kicad_dru` lacks this rule, propose adding it at the end:
 
    ```text
    (rule "Zone connection: solid on thermal vias"
