@@ -15,5 +15,5 @@ interrogate reviewers: opus, fable, sonnet, haiku
 thermos reviewers: opus
 no-comments reviewer: opus
 
-default effort: session
+default effort: high
 session hook: on
