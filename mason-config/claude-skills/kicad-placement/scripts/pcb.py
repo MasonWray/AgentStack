@@ -16,13 +16,25 @@ A board script imports Board and draws with it. Coordinates are mm relative to t
 origin, x right, y DOWN, angles counterclockwise-positive. "Adding duplicate image
 handler" lines are harmless KiCad noise.
 """
-import collections, filecmp, json, math, os, shutil, subprocess, sys
+import atexit, collections, filecmp, json, math, os, shutil, subprocess, sys, tempfile
 
 import pcbnew
 
 MM, mm = pcbnew.FromMM, pcbnew.ToMM
 LAYERS = {"F": pcbnew.F_Cu, "In1": pcbnew.In1_Cu, "In2": pcbnew.In2_Cu, "B": pcbnew.B_Cu}
 CLI = os.path.join(os.path.dirname(sys.executable), "kicad-cli.exe" if os.name == "nt" else "kicad-cli")
+
+
+def private_config():
+    """kicad-cli saves KiCad's settings when it exits, and writes defaults over a kicad_common.json it could not read.
+    Give it a copy to use, so it never touches the user's own. The copy is removed when this script exits."""
+    if "KICAD_CONFIG_HOME" in os.environ:
+        return
+    config, home = pcbnew.SETTINGS_MANAGER.GetUserSettingsPath(), tempfile.mkdtemp(prefix="kicad-config-")
+    atexit.register(shutil.rmtree, home, ignore_errors=True)
+    if os.path.isdir(config):
+        shutil.copytree(config, os.path.join(home, os.path.basename(config)), ignore=shutil.ignore_patterns("*.bak", "*.tmp"))
+    os.environ["KICAD_CONFIG_HOME"] = home
 
 
 def offset(line, d):
@@ -264,6 +276,7 @@ def cmd_drc(path, *flags):
     cmd = [CLI, "pcb", "drc", "--schematic-parity", "--severity-all", "--format", "json", "-o", out, path]
     if "--refill" in flags:
         cmd[3:3] = ["--refill-zones", "--save-board"]
+    private_config()
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode or not os.path.exists(out):
         sys.exit(r.stdout + r.stderr)
@@ -416,6 +429,7 @@ def net_picture(path, layer, png, size=1600):
 
 def cmd_shots(path, outdir, *layers):
     os.makedirs(outdir, exist_ok=True)
+    private_config()
     b = pcbnew.LoadBoard(path)
     for l in layers or [b.GetLayerName(i) for i in b.GetEnabledLayers().CuStack()]:
         svg = os.path.join(outdir, l + ".svg")

@@ -10,7 +10,7 @@
 import os, re, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sch import CLI, eda, quote, span_end
+from sch import CLI, eda, private_config, quote, span_end
 
 
 def spans(s, head):
@@ -80,6 +80,7 @@ def cmd_render(pretty, name, outdir):
     b.Add(edge)
     board = os.path.join(outdir, name + ".kicad_pcb")
     b.Save(board)
+    private_config()
     for side in ("top", "bottom", "front", "left"):
         png = os.path.join(outdir, f"{name}.{side}.png")
         subprocess.run([CLI, "pcb", "render", "--side", side, "-w", "1200", "--height", "900", "-o", png, board],

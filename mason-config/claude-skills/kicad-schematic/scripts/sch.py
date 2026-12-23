@@ -17,7 +17,7 @@
 SCH is always the root schematic. A sheet script imports Project. Coordinates are mm, x right, y DOWN, on the
 1.27 mm grid. Symbols keep the same ID when the script reruns, so a board stays linked to them.
 """
-import collections, filecmp, functools, glob, json, math, os, re, shutil, subprocess, sys, tempfile, uuid
+import atexit, collections, filecmp, functools, glob, json, math, os, re, shutil, subprocess, sys, tempfile, uuid
 
 GRID = 1.27
 VERSION = max((os.path.basename(p) for p in glob.glob("C:/Program Files/KiCad/*") if re.fullmatch(r"[\d.]+", os.path.basename(p))), key=float)
@@ -399,7 +399,20 @@ class Sheet:
 
 
 # ---------------------------------------------------------------- reading schematics
+def private_config():
+    """kicad-cli saves KiCad's settings when it exits, and writes defaults over a kicad_common.json it could not read.
+    Give it a copy to use, so it never touches the user's own. The copy is removed when this script exits."""
+    if "KICAD_CONFIG_HOME" in os.environ:
+        return
+    home = tempfile.mkdtemp(prefix="kicad-config-")
+    atexit.register(shutil.rmtree, home, ignore_errors=True)
+    if os.path.isdir(CONFIG):
+        shutil.copytree(CONFIG, f"{home}/{VERSION}", ignore=shutil.ignore_patterns("*.bak", "*.tmp"))
+    os.environ["KICAD_CONFIG_HOME"] = home
+
+
 def cli(*args):
+    private_config()
     r = subprocess.run([CLI, *args], capture_output=True, text=True, encoding="utf8")
     if r.returncode:
         sys.exit(r.stdout + r.stderr)
