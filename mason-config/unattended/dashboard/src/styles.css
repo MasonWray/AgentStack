@@ -1,0 +1,143 @@
+/* An enamel signal-box board: a mid-tone green-gray ground, engraved DIN lettering, colored tracks.
+   Brass is the coordinator and blue the agents, as in the terminal monitor. Red is only ever a
+   shift that stopped early. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#dde5e0, #1c2825);
+  --panel: light-dark(#eef3ef, #25332f);
+  --pressed: light-dark(#cfdbd5, #34463f);
+  --ink: light-dark(#1b2b28, #e6ede8);
+  --quiet: light-dark(#50615c, #9db0aa);
+  --rule: light-dark(#bccac3, #3b4d47);
+  --brass: light-dark(#94650a, #d9aa48);
+  --blue: light-dark(#1c6a86, #62b6d0);
+  --green: light-dark(#2b7547, #72c08c);
+  --red: light-dark(#b3261e, #ff8b7d);
+  --lettering: Bahnschrift, "DIN Alternate", "Barlow", "Segoe UI", sans-serif;
+  --text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --gap: clamp(1rem, 2.2vw, 2rem);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 100rem;
+  padding: var(--gap);
+  background: var(--ground);
+  color: var(--ink);
+  font: 0.9375rem/1.5 var(--text);
+}
+h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+h1, h2, h3, .who, .run, .shifts b, .used b { font-family: var(--lettering); }
+h1 { font-size: clamp(1.9rem, 4vw, 2.9rem); font-weight: 600; line-height: 1.1; font-stretch: 85%; }
+h2 { font-size: 1.2rem; font-weight: 600; }
+h3 { font-size: 0.95rem; font-weight: 400; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: start; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+summary { cursor: pointer; color: var(--quiet); }
+summary:hover { color: var(--ink); }
+.quiet, time { color: var(--quiet); font-size: 0.8125rem; }
+.empty { color: var(--quiet); padding-block: 0.5rem; }
+.link { color: var(--blue); text-decoration: underline; text-underline-offset: 0.2em; }
+.link:hover { color: var(--ink); }
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; margin-bottom: 0.6rem; }
+.opening, .lost, .looking-back { padding: 0.75rem 1rem; background: var(--panel); border-radius: 4px; }
+.lost, .looking-back { margin-bottom: var(--gap); }
+.looking-back .link { margin-inline-start: 0.5rem; }
+
+header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); gap: var(--gap); align-items: end; margin-bottom: var(--gap); }
+.state p { max-width: 70ch; }
+.state .run { color: var(--quiet); font-size: 1.05rem; overflow-wrap: anywhere; }
+.state h1 { margin-block: 0.1rem 0.4rem; }
+.state h1::before { content: ""; display: inline-block; width: 0.42em; height: 0.42em; margin-inline-end: 0.35em; border-radius: 50%; vertical-align: 0.14em; background: var(--quiet); }
+.state.on h1::before { background: var(--green); }
+.state.stoppedEarly h1 { color: var(--red); }
+.state.stoppedEarly h1::before { background: var(--red); }
+
+.usage h2 { font-size: 1rem; margin-bottom: 0.4rem; }
+.limits { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.used b { font-size: 1.5rem; font-weight: 600; line-height: 1.2; }
+.meter { height: 6px; margin-block: 0.15rem 0.35rem; background: var(--rule); border-radius: 3px; overflow: hidden; }
+.meter div { height: 100%; background: var(--ink); }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 25rem); gap: var(--gap); align-items: start; }
+.workers { grid-column: 1 / -1; background: var(--panel); border-radius: 6px; padding: 1.1rem 1.1rem 0.8rem; }
+.lane {
+  display: grid;
+  grid-template: "who strip" auto "doing strip" auto "tally strip" auto / minmax(0, 27rem) minmax(0, 1fr);
+  column-gap: 1.5rem;
+  padding: 0.5rem 0.6rem;
+  margin-inline: -0.6rem;
+  width: calc(100% + 1.2rem);
+  border-top: 1px solid var(--rule);
+}
+.lane:hover { background: color-mix(in srgb, var(--pressed) 45%, transparent); }
+.lane[aria-pressed="true"] { background: var(--pressed); }
+.lane .who { grid-area: who; font-size: 1.05rem; font-weight: 600; }
+.lane .doing { grid-area: doing; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.lane .tally { grid-area: tally; }
+.coordinator { --track: var(--brass); }
+.agent { --track: var(--blue); }
+.who::before { content: ""; display: inline-block; width: 0.25em; height: 0.8em; margin-inline-end: 0.45em; background: var(--track); vertical-align: -0.05em; }
+.lane.still .doing { color: var(--quiet); }
+.strip { grid-area: strip; position: relative; align-self: end; height: 3.4rem; }
+.strip svg { display: block; width: 100%; height: 100%; fill: var(--track); }
+.strip .alive { opacity: 0.4; }
+.still .strip path { opacity: 0.65; }
+.cursor { position: absolute; inset-block: 0; width: 1px; background: var(--ink); pointer-events: none; }
+.tip { position: absolute; top: 0; margin-inline-start: 0.4rem; padding: 0.1rem 0.45rem; background: var(--ink); color: var(--ground); border-radius: 3px; font-size: 0.8125rem; white-space: nowrap; pointer-events: none; }
+.tip.before { transform: translateX(calc(-100% - 0.8rem)); }
+.axis { display: flex; justify-content: space-between; margin-inline-start: min(28.5rem, 50% + 0.75rem); padding-top: 0.15rem; }
+.done { margin-top: 0.4rem; }
+.done summary { padding-block: 0.3rem; }
+
+.feed li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); column-gap: 0.75rem; padding-block: 0.18rem; }
+.feed li.first { border-top: 1px solid var(--rule); padding-top: 0.6rem; margin-top: 0.45rem; }
+.feed .who { grid-column: 2; font-weight: 600; }
+.feed time { padding-top: 0.1rem; text-align: end; grid-column: 1; }
+.feed .what { grid-column: 2; max-width: 80ch; overflow-wrap: anywhere; }
+.feed .did .what { color: var(--quiet); }
+.feed .failed .what { color: var(--quiet); font-size: 0.8125rem; }
+.clamped { max-height: 9em; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
+.more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding-block: 1.2rem; }
+.more button, .switch button { padding: 0.3rem 0.8rem; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel); }
+.more button:hover, .switch button:hover, .switch button[aria-pressed="true"] { background: var(--pressed); }
+
+aside { display: grid; gap: var(--gap); }
+.shifts h2 { margin-bottom: 0.6rem; }
+.shifts li button { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); width: 100%; padding: 0.45rem 0.6rem; border-top: 1px solid var(--rule); }
+.shifts li button:hover { background: color-mix(in srgb, var(--pressed) 45%, transparent); }
+.shifts li button[aria-pressed="true"] { background: var(--pressed); }
+.shifts li b { grid-row: 1 / span 3; font-size: 1.35rem; font-weight: 600; line-height: 1.15; }
+.shifts li span { grid-column: 2; }
+.shifts .running .outcome { color: var(--green); }
+.stoppedEarly .outcome, .log .stoppedEarly { color: var(--red); }
+.shifts .reason { font-size: 0.8125rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
+.shifts details { padding: 0.6rem; }
+.log li { font-size: 0.8125rem; padding-block: 0.2rem; overflow-wrap: anywhere; white-space: pre-line; }
+.switch { display: flex; gap: 0.35rem; }
+
+.rich > * + * { margin-top: 0.5em; }
+.rich p { white-space: pre-line; overflow-wrap: anywhere; }
+.rich .heading { font-family: var(--lettering); font-weight: 600; font-size: 1.05rem; margin-top: 1em; }
+.rich .item { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); }
+.rich .item + .item { margin-top: 0.2em; }
+.rich .marker { color: var(--quiet); }
+.rich code { font-size: 0.92em; padding: 0.05em 0.3em; background: color-mix(in srgb, var(--rule) 55%, transparent); border-radius: 3px; }
+.rich pre { margin: 0; overflow-x: auto; font-size: 0.8125rem; }
+.notes .rich { margin-top: 0.5rem; max-height: 36rem; overflow-y: auto; }
+
+@media (max-width: 60rem) {
+  header, main { grid-template-columns: minmax(0, 1fr); }
+  .lane { grid-template: "who" auto "doing" auto "tally" auto "strip" auto / minmax(0, 1fr); }
+  .strip { height: 2.6rem; margin-top: 0.3rem; }
+  .axis { margin-inline-start: 0; }
+  aside { grid-row: 2; }
+  .notes .rich { max-height: 16rem; }
+}
+@media (max-width: 34rem) {
+  .limits { gap: 1rem; }
+  .feed li { grid-template-columns: minmax(0, 1fr); }
+  .feed .who, .feed .what, .feed time { grid-column: 1; text-align: start; }
+}

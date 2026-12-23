@@ -1,0 +1,3 @@
+# Hold new package resolutions for 7 days, like the repo's root bunfig.toml.
+[install]
+minimumReleaseAge = 604800

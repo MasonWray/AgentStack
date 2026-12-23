@@ -35,12 +35,36 @@ Each shift is a fresh Claude session that picks up from the files in the copy. T
 | To | Do this |
 | --- | --- |
 | Watch it live | Run `node "F:\Projects\AgentStack\mason-config\unattended\watch.mjs"` in a second window. It shows the newest run, or add a run's folder. Closing it doesn't affect the run. |
+| Watch it in a browser | See [Dashboard](#dashboard) |
 | Get a summary | Read `.run\REPORT.md` and `.run\STATUS.md`, or `logs\supervisor.log` |
 | Play it | Open `C:\runs\<name>\build` |
 | Change its direction | Add a note under "New" in `.run\INBOX.md` |
 | Do either from your phone | Run `claude remote-control` in a second window, in `C:\runs\<name>\game`, and ask that session. Have it write to the inbox rather than change the game. |
 | Stop after this shift | Create a file named `STOP` in `C:\runs\<name>` |
 | Stop now | Ctrl+C in the window |
+
+## Dashboard
+
+`watch.mjs` as a web page. It needs [Bun](https://bun.sh).
+
+```powershell
+bun "F:\Projects\AgentStack\mason-config\unattended\dashboard\start.ts"
+```
+
+This opens the newest run in the browser. Add a run's folder to see that one instead, or `--no-open` to only print the address. Press Ctrl+C to close it. It only reads the run's files, and only this computer can open the page.
+
+| Part | What it shows |
+| --- | --- |
+| Top | The state of the run, and the current shift's wrap-up and forced-stop times |
+| Claude usage | How much of the 5-hour and 7-day limits the whole account had used, when that was read, and when each limit resets. Readings come from the logs, so they stop when the run does. |
+| Who's working | The coordinator and each agent, what each did last, and how busy each has been. Select one to see only its activity. |
+| Activity | The same lines as `watch.mjs`, newest first |
+| Shifts | How each shift ended. Select an older one to look back at it. |
+| The agents' own notes | `STATUS.md` and `REPORT.md` |
+
+Red means a whole shift stopped early. A single step that didn't work is normal, and stays gray. News from `supervisor.log` shows up about three seconds late, because reading that file while the supervisor writes to it could stop the run.
+
+To work on the dashboard, run `bun test`, `bun run typecheck` and `bun run build` in its folder. `bun run dev` reloads the page as you edit, and needs `start.ts` running too.
 
 ## Before you leave it alone
 
@@ -64,6 +88,7 @@ Leave out the run's setup before merging: `.run/`, `.claude/` and the lines at t
 | --- | --- |
 | `new-run.ps1`, `run.ps1`, `common.ps1` | Make a run and keep it going |
 | `watch.mjs` | Shows what the coordinator and each agent are doing, live |
+| `dashboard/` | The same in a browser |
 | `template/RULES.md` | The rules agents follow in a run |
 | `template/BRIEF.md`, `template/KICKOFF.md` | The brief to fill in, and the prompt each shift starts with |
 | `skills/game-art/` | How agents make art: code, shaders and Blender first, local AI generation last |
