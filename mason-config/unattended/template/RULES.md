@@ -54,6 +54,7 @@ End the shift after a solid block of work, before the session gets long. The ses
 
 - Drive Unity through the `unity` CLI, as the project's agent workflow doc describes. The windowless Editor compiles, plays and takes screenshots.
 - Use the `game-art` skill for anything visual. It has the order to try methods in: code, shaders and Blender before AI generation.
+- Use the `game-sound` skill for anything heard.
 - New packages and assets need a license that allows commercial use. Record each in `THIRD_PARTY.md`. Never spend money, create accounts, publish anything, or contact anyone.
 - Python isn't installed. Write scripts in Node or PowerShell, and use Blender's own Python for models.
 - Don't change Windows settings or install software. If something is missing, work around it and note it in REPORT.md.

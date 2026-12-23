@@ -7,11 +7,11 @@ description: "Make or change any visual asset for a game: models, textures, mate
 
 ## Choose the method first
 
-Work down this list and stop at the first one that can meet the need. Mason prefers the first three.
+Work down this list and stop at the first one that can meet the need. Mason prefers the first two.
 
 1. **Code and shaders.** Procedural meshes, Shader Graph or HLSL, particles, UI Toolkit styling, gradients, noise. Best for anything that repeats, animates, reacts to the simulation or has many variations.
 2. **Blender scripts.** Modeled props, hard-surface objects, modular kits, anything with clear dimensions or moving parts.
-3. **Assets the project already has.** Recolor, recombine or extend them.
+3. **Assets that already exist.** The project's own, or free downloads. Recolor, recombine or extend them until they match.
 4. **Local AI generation.** Only for something organic, painterly or one-off that the first three can't reach.
 
 Before generating anything with AI, write a row in `.run/DECISIONS.md` that says what the asset is, why code, shaders and Blender don't suit it, and how it will match the game's look. If you can't fill in the middle part convincingly, use Blender. A generated asset that clashes with the rest of the game is worse than a plain one.
@@ -41,9 +41,12 @@ node <this folder>/scripts/comfy.mjs mesh --image <file.png> --out <file.glb> --
 node <this folder>/scripts/comfy.mjs free
 ```
 
-Measured on this machine: about 15 seconds for a 1024 px image and 2 minutes for a mesh.
+Measured on this machine: about 15 seconds for a 1024 px image, 30 seconds with Qwen, and 2 minutes for a mesh. The first use of a model takes a few minutes longer.
 
-- **Only use this script.** It uses Z-Image Turbo and TRELLIS.2, whose licenses allow commercial use. The Qwen-Image 2.1 model also installed in ComfyUI is for research only, so never use its output in a game.
+Sound and music use the same script. See the `game-sound` skill.
+
+- **Only use this script,** so every file gets a `.source.json` naming its model and license.
+- Z-Image Turbo is the default for images. `--model qwen` uses Qwen-Image 2.1, which can also edit an image (`--image`). It's slower, and its license is for research only, so use it only where the project's rules allow that.
 - **Mesh input:** one whole subject, three-quarter view, away from the edges, on a plain flat white background, with soft even light and no shadow.
 - A generated mesh is triangle soup in one piece. It can't be rigged or animated well, and it's about 1 m across whatever it shows. Scale it in Blender. Use it for static props only.
 - Commit the `.source.json` written beside each file, and list the asset in `THIRD_PARTY.md` if the project has one.

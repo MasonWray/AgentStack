@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Generate images and meshes with the local ComfyUI. Run with no arguments for help.
-// Only models whose licenses allow use in a game we sell are wired up here.
+// Generate images, meshes and audio with the local ComfyUI. Run with no arguments for help.
+// Every file gets a .source.json naming its model and license, so it can be found and swapped later.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +14,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PYTHON = join(HOME, "python_embeded/python.exe");
 const LICENSES = {
   "Z-Image Turbo": "Apache-2.0, https://huggingface.co/Comfy-Org/Z-Image-Turbo",
+  "Qwen-Image 2.1": "Qwen Research License: research only, replace before selling the game",
+  "Stable Audio 3": "Stability AI Community License: selling needs registration, and a paid license above $1M a year, https://huggingface.co/Comfy-Org/stable-audio-3",
   "TRELLIS.2": "MIT, https://huggingface.co/Comfy-Org/TRELLIS.2 (image encoder: DINOv3 License)",
 };
 
@@ -21,12 +23,17 @@ const HELP = `Usage: node comfy.mjs <command>
 
   start                         start ComfyUI if it isn't running
   image --prompt <text> --out <file.png> [--width 1024] [--height 1024] [--seed n]
+        [--model qwen]          Qwen-Image 2.1: slower, research license only
+        [--image <file.png>]    with --model qwen, edit this image as the prompt says
+                                (about 1024 px, same shape as the input)
   mesh  --image <file.png> --out <file.glb> [--faces 12000] [--texture 1024] [--seed n]
+  sound --prompt <text> --out <file.wav|ogg> [--seconds 3] [--seed n]    a sound effect
+  music --prompt <text> --out <file.wav|ogg> [--seconds 90] [--seed n]   music or ambience
   free                          unload models and give the GPU memory back
   stop                          stop the ComfyUI this tool started
 
 mesh needs one subject on a plain background that doesn't touch the image edge.
-image and mesh also write <out>.source.json with the prompt, seed, model and license.
+Every command that makes a file also writes <out>.source.json with the prompt, seed, model and license.
 Set COMFY_HOME if ComfyUI isn't at ${HOME}.`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -94,7 +101,13 @@ async function save(files, extension, out, source) {
   if (!file) fail(`ComfyUI returned no ${extension} file`);
   const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder ?? "", type: file.type ?? "output" });
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, Buffer.from(await (await api(`/view?${query}`)).arrayBuffer()));
+  const data = Buffer.from(await (await api(`/view?${query}`)).arrayBuffer());
+  if (extension === ".flac") {
+    const made = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", "-", out], { input: data, encoding: "utf8" });
+    if (made.status !== 0) fail(`ffmpeg failed: ${made.stderr || made.error}`);
+  } else {
+    writeFileSync(out, data);
+  }
   writeFileSync(`${out}.source.json`, JSON.stringify({ ...source, license: LICENSES[source.model], made: new Date().toISOString() }, null, 2) + "\n");
 }
 
@@ -120,6 +133,32 @@ const imageGraph = ({ prompt, width, height, seed }) => ({
   sample: sampler(["shift", 0], ["positive", 0], ["negative", 0], ["empty", 0], seed, 8, 1, "res_multistep", "simple"),
   decode: node("VAEDecode", { samples: ["sample", 0], vae: ["vae", 0] }),
   save: node("SaveImage", { images: ["decode", 0], filename_prefix: "agentstack/image" }),
+});
+
+// Follows ComfyUI's bundled image_qwen_image_2_1_t2i and image_edit templates.
+const qwenGraph = ({ prompt, width, height, seed, image }) => ({
+  unet: node("UNETLoader", { unet_name: "qwen_image_2.1_int8_convrot.safetensors", weight_dtype: "default" }),
+  clip: node("CLIPLoader", { clip_name: "qwen3vl_8b_int8_convrot.safetensors", type: "qwen_image", device: "default" }),
+  vae: node("VAELoader", { vae_name: "qwen_image_2.1_vae_bf16.safetensors" }),
+  cache: node("QwenImage21Cache", { model: ["unet", 0], device: "auto", dtype: "default" }),
+  ...(image && { reference: node("LoadImage", { image }) }),
+  text: node("TextEncodeQwenImage21", { clip: ["clip", 0], vae: ["vae", 0], prompt, negative_prompt: "", resolution: 1024, ...(image && { "images.image_1": ["reference", 0] }) }),
+  empty: node("EmptyLatentImage", { width, height, batch_size: 1 }),
+  sample: sampler(["cache", 0], ["text", 0], ["text", 1], image ? ["text", 2] : ["empty", 0], seed, 25, 1, "euler", "simple"),
+  decode: node("VAEDecode", { samples: ["sample", 0], vae: ["vae", 0] }),
+  save: node("SaveImage", { images: ["decode", 0], filename_prefix: "agentstack/image" }),
+});
+
+// Follows ComfyUI's bundled audio_stable_audio_3_medium template, without its prompt rewriter.
+const audioGraph = ({ prompt, seconds, seed }, checkpoint) => ({
+  model: node("CheckpointLoaderSimple", { ckpt_name: checkpoint }),
+  clip: node("CLIPLoader", { clip_name: "t5gemma_b_b_ul2.safetensors", type: "stable_audio", device: "default" }),
+  positive: node("CLIPTextEncode", { clip: ["clip", 0], text: prompt }),
+  negative: node("CLIPTextEncode", { clip: ["clip", 0], text: "" }),
+  empty: node("EmptyLatentAudio", { seconds, batch_size: 1 }),
+  sample: sampler(["model", 0], ["positive", 0], ["negative", 0], ["empty", 0], seed, 8, 1, "lcm", "simple"),
+  decode: node("VAEDecodeAudio", { samples: ["sample", 0], vae: ["model", 2] }),
+  save: node("SaveAudioAdvanced", { audio: ["decode", 0], filename_prefix: "agentstack/audio", format: "flac" }),
 });
 
 // Follows ComfyUI's bundled 3d_pixal3d_trellis2_image_to_model template, with a
@@ -166,7 +205,7 @@ const meshGraph = ({ image, mask, faces, texture, seed }) => ({
 const [command, ...rest] = process.argv.slice(2);
 const { values: o } = parseArgs({
   args: rest,
-  options: Object.fromEntries(["prompt", "out", "width", "height", "seed", "image", "faces", "texture"].map((k) => [k, { type: "string" }])),
+  options: Object.fromEntries(["prompt", "out", "width", "height", "seed", "image", "faces", "texture", "model", "seconds"].map((k) => [k, { type: "string" }])),
 });
 const number = (name, fallback) => {
   const value = o[name] === undefined ? fallback : Number(o[name]);
@@ -184,9 +223,16 @@ if (command === "start") {
   console.log("models unloaded");
 } else if (command === "image") {
   if (!o.prompt || !o.out?.endsWith(".png")) fail(HELP);
-  const settings = { prompt: o.prompt, width: number("width", 1024), height: number("height", 1024), seed };
-  const { files, seconds } = await run(imageGraph(settings));
-  await save(files, ".png", resolve(o.out), { model: "Z-Image Turbo", ...settings });
+  if (o.model !== undefined && o.model !== "qwen") fail("--model can only be qwen");
+  if (o.image && !o.model) fail("--image needs --model qwen");
+  if (o.image) await start();
+  const size = { width: number("width", 1024), height: number("height", 1024) };
+  const image = o.image && (await upload(resolve(o.image)));
+  const graph = (o.model ? qwenGraph : imageGraph)({ prompt: o.prompt, ...size, seed, image });
+  const { files, seconds } = await run(graph);
+  await save(files, ".png", resolve(o.out), {
+    model: o.model ? "Qwen-Image 2.1" : "Z-Image Turbo", prompt: o.prompt, seed, ...(o.image ? { image: basename(o.image) } : size),
+  });
   console.log(`saved ${o.out} (seed ${seed}, ${seconds}s)`);
 } else if (command === "mesh") {
   if (!o.image || !o.out?.endsWith(".glb")) fail(HELP);
@@ -202,6 +248,14 @@ if (command === "start") {
   const { files, seconds } = await run(meshGraph({ image: await upload(rgb), mask: await upload(mask), ...settings }));
   rmSync(work, { recursive: true });
   await save(files, ".glb", resolve(o.out), { model: "TRELLIS.2", image: basename(o.image), ...settings });
+  console.log(`saved ${o.out} (seed ${seed}, ${seconds}s)`);
+} else if (command === "sound" || command === "music") {
+  if (!o.prompt || !/\.(wav|ogg)$/.test(o.out ?? "")) fail(HELP);
+  const settings = { prompt: o.prompt, seconds: Number(o.seconds ?? (command === "sound" ? 3 : 90)), seed };
+  if (!(settings.seconds >= 1 && settings.seconds <= 380)) fail("--seconds must be from 1 to 380. Trim shorter sounds with ffmpeg.");
+  const checkpoint = command === "sound" ? "stable_audio_3_small_sfx.safetensors" : "stable_audio_3_medium.safetensors";
+  const { files, seconds } = await run(audioGraph(settings, checkpoint));
+  await save(files, ".flac", resolve(o.out), { model: "Stable Audio 3", checkpoint, ...settings });
   console.log(`saved ${o.out} (seed ${seed}, ${seconds}s)`);
 } else {
   console.log(HELP);

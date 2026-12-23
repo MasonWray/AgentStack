@@ -64,5 +64,6 @@ Leave out the run's setup before merging: `.run/`, `.claude/` and the lines at t
 | `template/RULES.md` | The rules agents follow in a run |
 | `template/BRIEF.md`, `template/KICKOFF.md` | The brief to fill in, and the prompt each shift starts with |
 | `skills/game-art/` | How agents make art: code, shaders and Blender first, local AI generation last |
+| `skills/game-sound/` | How agents find, make and check audio: free downloads first, then code, then local AI generation |
 
 Sessions run in auto mode, which blocks risky actions instead of asking. Agents can't edit files under the real projects folder with their editing tools, but shell commands are only covered by auto mode and the written rules. That isn't a sandbox.
