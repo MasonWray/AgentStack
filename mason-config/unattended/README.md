@@ -31,7 +31,8 @@ Each shift is a fresh Claude session that picks up from the files in the copy. T
 
 | To | Do this |
 | --- | --- |
-| See how it's going | Read `.run\REPORT.md` and `.run\STATUS.md`, or `logs\supervisor.log` |
+| Watch it live | Run `node "F:\Projects\AgentStack\mason-config\unattended\watch.mjs"` in a second window. It shows the newest run, or add a run's folder. Closing it doesn't affect the run. |
+| Get a summary | Read `.run\REPORT.md` and `.run\STATUS.md`, or `logs\supervisor.log` |
 | Play it | Open `C:\runs\<name>\build` |
 | Change its direction | Add a note under "New" in `.run\INBOX.md` |
 | Do either from your phone | Run `claude remote-control` in a second window, in `C:\runs\<name>\game`, and ask that session. Have it write to the inbox rather than change the game. |
@@ -59,6 +60,7 @@ Leave out the run's setup before merging: `.run/`, `.claude/` and the lines at t
 | File | Purpose |
 | --- | --- |
 | `new-run.ps1`, `run.ps1`, `common.ps1` | Make a run and keep it going |
+| `watch.mjs` | Shows what the coordinator and each agent are doing, live |
 | `template/RULES.md` | The rules agents follow in a run |
 | `template/BRIEF.md`, `template/KICKOFF.md` | The brief to fill in, and the prompt each shift starts with |
 | `skills/game-art/` | How agents make art: code, shaders and Blender first, local AI generation last |

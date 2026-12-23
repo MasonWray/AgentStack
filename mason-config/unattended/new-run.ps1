@@ -87,3 +87,4 @@ if ($GitHub) {
 Write-Host "`nMade $copy from $(Split-Path $source -Leaf) at $($commit.Substring(0,7))."
 Write-Host "1. Fill in the brief:  notepad `"$copy\.run\BRIEF.md`""
 Write-Host "2. Start the run:      & `"$PSScriptRoot\run.ps1`" -Run `"$run`""
+Write-Host "3. Watch it live:      node `"$PSScriptRoot\watch.mjs`" `"$run`"   (in a second window)"
