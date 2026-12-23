@@ -19,6 +19,8 @@ param(
     [string]$Model = 'opus',
     [int]$MaxShifts = 0,
     [int]$HangMinutes = 60,
+    [double]$WrapUpHours = 3,
+    [double]$StopHours = 6,
     [string]$Prompt
 )
 $ErrorActionPreference = 'Stop'
@@ -47,6 +49,7 @@ function Stop-Tree([int]$Id) { & taskkill /PID $Id /T /F 2>&1 | Out-Null }
 # Checks that would otherwise only fail once you've gone.
 if (-not (Test-Path "$game\.run\RULES.md")) { throw "$Run isn't a run folder. Make one with new-run.ps1." }
 $brief = (Get-Content "$game\.run\BRIEF.md" -Raw -Encoding utf8) -replace '(?s)<!--.*?-->', ''
+if ($WrapUpHours -le 0 -or $StopHours -le $WrapUpHours) { throw '-StopHours must be more than -WrapUpHours, and both more than 0.' }
 if ($brief -match 'TODO') { throw "Finish the brief first: $game\.run\BRIEF.md still has a TODO." }
 if (-not (& claude auth status | ConvertFrom-Json).loggedIn) { throw 'Claude Code is signed out. Run: claude auth login' }
 
@@ -78,7 +81,10 @@ try {
         $shift++
         $file = '{0}\logs\shift-{1:000}' -f $Run, $shift
         $before = Invoke-Git $game rev-parse HEAD
-        Write-Text "$file.prompt.txt" $Prompt
+        $started = Get-Date
+        $times = 'This shift started at {0:yyyy-MM-dd HH:mm}. Wrap-up time is {1:yyyy-MM-dd HH:mm}. The forced stop is at {2:yyyy-MM-dd HH:mm}.' -f
+            $started, $started.AddHours($WrapUpHours), $started.AddHours($StopHours)
+        Write-Text "$file.prompt.txt" "$($Prompt.TrimEnd())`n`n$times`n"
         Write-Log "Shift $shift started."
 
         # User settings are left out so the ask-first rules in ~/.claude don't apply to the run.
@@ -91,8 +97,9 @@ try {
             -RedirectStandardInput "$file.prompt.txt" -RedirectStandardOutput "$file.jsonl" -RedirectStandardError "$file.err.txt"
         [void]$claude.Handle   # keeps the exit code readable
 
-        $hung = $false; $size = -1; $changed = Get-Date
+        $hung = $false; $late = $false; $size = -1; $changed = Get-Date
         while (-not $claude.WaitForExit(15000)) {
+            if (((Get-Date) - $started).TotalHours -ge $StopHours) { $late = $true; Stop-Tree $claude.Id; break }
             $now = (Get-Item "$file.jsonl").Length
             if ($now -ne $size) { $size = $now; $changed = Get-Date }
             elseif (((Get-Date) - $changed).TotalMinutes -ge $HangMinutes) { $hung = $true; Stop-Tree $claude.Id; break }
@@ -108,7 +115,7 @@ try {
 
         $errors = "$(Get-Content "$file.err.txt" -Raw)".Trim()
         $cut = $errors -match 'Background tasks still running'
-        $failed = $hung -or $cut -or -not $result -or $result.is_error
+        $failed = -not $late -and ($hung -or $cut -or -not $result -or $result.is_error)
         $commits = [int](Invoke-Git $game rev-list --count "$before..HEAD")
         if ($failed) {
             $failures++
@@ -120,7 +127,8 @@ try {
             continue
         }
         $failures = 0; $done++
-        Write-Log "Shift $shift finished: $commits commit(s), $(@($result.permission_denials).Count) blocked action(s)."
+        if ($late) { Write-Log "Shift $shift stopped early at the $StopHours-hour limit: $commits commit(s). The next shift picks up from there." }
+        else { Write-Log "Shift $shift finished: $commits commit(s), $(@($result.permission_denials).Count) blocked action(s)." }
         if ($commits) { $idle = 0 } else { $idle++ }
         if ($idle -ge 3) { Write-Log 'Three shifts in a row changed nothing, so the run is stopping. Read .run\STATUS.md.'; break }
     }

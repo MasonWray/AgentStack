@@ -26,6 +26,8 @@ Each shift is a fresh Claude session that picks up from the files in the copy. T
 | `-Model` | `opus` | The coordinator's model. AgentStack picks models for its subagents. |
 | `-MaxShifts` | no limit | Stop after this many finished shifts. `-MaxShifts 1` makes a good first try. |
 | `-HangMinutes` | 60 | Restart a shift that has been silent this long. |
+| `-WrapUpHours` | 3 | Agents finish up, merge and hand over to a fresh shift after this long. |
+| `-StopHours` | 6 | Stop a shift that ignores that. The next one picks up its unfinished work. |
 
 ## While it runs
 

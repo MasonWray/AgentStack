@@ -33,7 +33,12 @@ The run is a series of shifts. Each one is a new session that knows only what's 
 4. **Check.** Someone other than the author confirms each piece in the running game before it merges.
 5. **Hand over.** Update STATUS.md, REPORT.md and the playable build, commit, and end the session. Another shift starts by itself.
 
-End the shift after a solid block of work, before the session gets long. The session closes for good once nothing is running in it, so don't end it with work unmerged. A subagent must finish its own background commands before it reports, or their results are lost. If the game meets the brief, look for its weakest part and improve that. Create a file named `DONE` in this folder only when a critical review finds nothing left worth fixing.
+Every shift has two times, given at the end of its prompt. You can't feel time pass, so check the clock with `date` before starting each piece of work and whenever a subagent reports.
+
+- **Wrap-up time:** start nothing new. Let running work finish, merge what's checked, and hand over. Give each subagent this time in its brief, and don't start work that won't fit before it.
+- **Forced stop:** the session is killed, and anything uncommitted may be lost. If work can't be merged in time, commit it on its branch and say in STATUS.md where it is and what's left.
+
+End earlier when a solid block of work is done. The session closes for good once nothing is running in it, so don't end it with work unmerged. A subagent must finish its own background commands before it reports, or their results are lost. If the game meets the brief, look for its weakest part and improve that. Create a file named `DONE` in this folder only when a critical review finds nothing left worth fixing.
 
 ## Git
 
