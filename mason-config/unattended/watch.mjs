@@ -84,8 +84,17 @@ function readNew() {
 }
 
 const supervisorLog = join(logs, "supervisor.log");
-const supervisorLines = () =>
-  existsSync(supervisorLog) ? readFileSync(supervisorLog, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean) : [];
+const SETTLED = 3000;
+let supervisor = { changed: 0, lines: [] };
+// A run started with an older run.ps1 can end if something reads its log while it adds a line. So check
+// the file's time, which doesn't open it, and read it only once it has been left alone for a few seconds.
+function supervisorLines() {
+  const changed = existsSync(supervisorLog) ? statSync(supervisorLog).mtimeMs : 0;
+  if (changed !== supervisor.changed && Date.now() - changed >= SETTLED) {
+    supervisor = { changed, lines: readFileSync(supervisorLog, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean) };
+  }
+  return supervisor.lines;
+}
 // Red is kept for a whole shift failing. Agents recover from single failed steps by themselves.
 const showSupervisor = (line) => {
   console.log(paint(line.includes("stopped early") ? 31 : 32, line));
@@ -98,7 +107,7 @@ const showSupervisor = (line) => {
 const clock = () => paint(90, new Date().toTimeString().slice(0, 8));
 
 console.log(`Watching ${run}. Press Ctrl+C to stop watching. The run carries on.\n`);
-let seen = Math.max(0, supervisorLines().length - 3);
+let seen;
 
 function tick(first) {
   const latest = newestShift();
@@ -114,8 +123,9 @@ function tick(first) {
     for (const line of first ? found.slice(-HISTORY) : found) console.log(first ? line : `${clock()} ${line}`);
   }
   const now = supervisorLines();
+  if (now.length) seen ??= Math.max(0, now.length - 3);
   for (const line of now.slice(seen)) showSupervisor(line);
-  seen = now.length;
+  if (now.length) seen = now.length;
 }
 
 tick(true);
