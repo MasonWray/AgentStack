@@ -35,7 +35,13 @@ $log = "$Run\logs\supervisor.log"
 function Write-Log([string]$Text) {
     $line = '{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Text
     Write-Host $line
-    Add-Content -Path $log -Value $line -Encoding utf8
+    # Not Add-Content: it fails while anything is reading the log, and then keeps the log locked itself.
+    # If a program locks the log completely, losing a line is better than losing the run.
+    for ($try = 1; $try -le 20; $try++) {
+        try { [IO.File]::AppendAllText($log, "$line`r`n", [Text.Encoding]::UTF8); return }
+        catch { $problem = $_; Start-Sleep -Milliseconds 100 }
+    }
+    Write-Host "Couldn't add that line to supervisor.log: $problem"
 }
 
 function Get-RunProcess([string]$Name) {

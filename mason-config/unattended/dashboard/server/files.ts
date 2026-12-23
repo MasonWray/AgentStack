@@ -54,10 +54,10 @@ export interface TextFile {
 /**
  * Reads a small text file, but only once it has stopped changing.
  *
- * Windows PowerShell's Add-Content fails if anything has the file open, and in run.ps1 that failure
- * would end the run. Checking the size and time doesn't open the file, so that is all that happens
- * while the supervisor may still be writing. The read is synchronous to keep the file open for as
- * short a time as possible.
+ * Runs started with an older run.ps1 log with Add-Content, which fails while anything has the file
+ * open, and that ends the run. Checking the size and time doesn't open the file, so that is all that
+ * happens while the supervisor may still be writing. The read is synchronous to keep the file open
+ * for as short a time as possible.
  */
 export class SettledFile {
   #current: TextFile | null = null;

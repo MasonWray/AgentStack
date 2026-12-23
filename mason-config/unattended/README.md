@@ -62,7 +62,7 @@ This opens the newest run in the browser. Add a run's folder to see that one ins
 | Shifts | How each shift ended. Select an older one to look back at it. |
 | The agents' own notes | `STATUS.md` and `REPORT.md` |
 
-Red means a whole shift stopped early. A single step that didn't work is normal, and stays gray. News from `supervisor.log` shows up about three seconds late, because reading that file while the supervisor writes to it could stop the run.
+Red means a whole shift stopped early. A single step that didn't work is normal, and stays gray. News from `supervisor.log` shows up about three seconds late, here and in `watch.mjs`, because reading that file at the wrong moment could end a run started with an older `run.ps1`.
 
 To work on the dashboard, run `bun test`, `bun run typecheck` and `bun run build` in its folder. `bun run dev` reloads the page as you edit, and needs `start.ts` running too.
 
