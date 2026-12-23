@@ -14,6 +14,7 @@
   - **On a branch the change belongs to:** commit there. Don't create another branch.
   - **On a branch the change doesn't belong to:** ask which branch it should go on.
 - Follow-up work on an open pull request goes on that PR's branch, in its existing worktree. Leave no stray branches or worktrees behind.
+- Before pushing to a pull request's branch, check that the PR is still open (`gh pr view`). Pushing to the branch of a PR that was merged and deleted recreates it, and the commit never reaches `main`. If it has merged, put the change on a new branch, or on another open branch it belongs to.
 
 ## Pull requests
 
