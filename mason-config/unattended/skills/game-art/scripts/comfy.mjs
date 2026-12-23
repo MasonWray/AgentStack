@@ -8,7 +8,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const HOME = process.env.COMFY_HOME ?? "D:/ComfyUI/ComfyUI_windows_portable";
+const HOME = process.env.COMFY_HOME ?? "F:/ComfyUI/ComfyUI_windows_portable";
 const URL_BASE = "http://127.0.0.1:8188";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PYTHON = join(HOME, "python_embeded/python.exe");
@@ -60,7 +60,7 @@ async function start() {
   });
   child.unref();
   writeFileSync(PID_FILE, String(child.pid));
-  // It loads from a hard drive, so a cold start can take a few minutes.
+  // The first start after a reboot can take a while.
   for (let waited = 0; waited < 300; waited += 2) {
     if (await isUp()) return;
     await sleep(2000);

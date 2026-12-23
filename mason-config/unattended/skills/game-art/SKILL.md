@@ -41,7 +41,7 @@ node <this folder>/scripts/comfy.mjs mesh --image <file.png> --out <file.glb> --
 node <this folder>/scripts/comfy.mjs free
 ```
 
-Measured on this machine: about 15 seconds for a 1024 px image, 30 seconds with Qwen, and 2 minutes for a mesh. The first use of a model takes a few minutes longer.
+Measured on this machine: about 15 seconds for a 1024 px image, 30 seconds with Qwen, and 2 minutes for a mesh. The first use of a model takes a little longer.
 
 Sound and music use the same script. See the `game-sound` skill.
 
