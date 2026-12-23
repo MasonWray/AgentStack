@@ -27,7 +27,7 @@ The result is a game Mason can play and enjoy, not a list of finished systems.
 
 The run is a series of shifts. Each one is a new session that knows only what's in the repository, so anything not written down is lost.
 
-1. **Pick up.** Read this file, the brief, [STATUS.md](STATUS.md), the inbox, and the last 20 commits. Check that `main` compiles and passes its tests. If it doesn't, fix that first.
+1. **Pick up.** Read this file, the brief, [STATUS.md](STATUS.md), the inbox, and the last 20 commits. The last shift may have been cut off, so run `git worktree list` and look in `../wt/` for unfinished work. Finish it or throw it away before starting anything new. Check that `main` compiles and passes its tests. If it doesn't, fix that first.
 2. **Plan.** Choose the few pieces of work that most improve the game against the brief. Write them in STATUS.md before starting.
 3. **Build.** Delegate to subagents, in parallel where the work doesn't overlap. Coordinate and review; leave the coding to them. Give each a complete brief: the goal, files, how to check it, and what to report.
 4. **Check.** Someone other than the author confirms each piece in the running game before it merges.

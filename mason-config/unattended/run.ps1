@@ -59,6 +59,10 @@ Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dl
 
 $env:UNITY_NO_BANNER = '1'
 $env:UNITY_NON_INTERACTIVE = '1'
+# Headless Claude otherwise stops subagents 10 minutes after the coordinator's last turn.
+# The hang check below catches one that's really stuck.
+$env:CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0'
+$env:CLAUDE_CODE_USE_POWERSHELL_TOOL = '1'
 if (-not $Prompt) { $Prompt = Get-Content "$game\.run\KICKOFF.md" -Raw }
 
 $claude = $null
@@ -102,11 +106,13 @@ try {
             Stop-Tree $editor.ProcessId
         }
 
-        $failed = $hung -or -not $result -or $result.is_error
+        $errors = "$(Get-Content "$file.err.txt" -Raw)".Trim()
+        $cut = $errors -match 'Background tasks still running'
+        $failed = $hung -or $cut -or -not $result -or $result.is_error
         $commits = [int](Invoke-Git $game rev-list --count "$before..HEAD")
         if ($failed) {
             $failures++
-            $why = if ($hung) { "no activity for $HangMinutes minutes" } elseif ($result) { "$($result.result)" } else { (Get-Content "$file.err.txt" -Raw) }
+            $why = if ($hung) { "no activity for $HangMinutes minutes" } elseif ($cut -or -not $result) { $errors } else { "$($result.result)" }
             # Short waits, so the run picks up soon after a usage limit resets.
             $wait = @(1, 5, 15)[[math]::Min($failures, 3) - 1]
             Write-Log "Shift $shift stopped early with $commits commit(s): $("$why".Trim()). Trying again in $wait minute(s)."
