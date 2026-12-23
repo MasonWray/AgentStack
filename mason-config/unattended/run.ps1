@@ -1,0 +1,127 @@
+<#
+.SYNOPSIS
+Keep an unattended run going: start a fresh Claude session for each shift until told to stop.
+
+.DESCRIPTION
+Each shift is a new headless session that picks up from the files in the run's repository.
+After a crash, a usage limit or a hang, it waits and starts another. Rerun the same command
+after a restart of the computer and it carries on. It keeps the computer awake while it runs.
+
+To stop it:   create a file named STOP in the run folder (it finishes the current shift first),
+              or press Ctrl+C to stop now.
+
+.EXAMPLE
+.\run.ps1 -Run C:\runs\nanite-1223
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string]$Run,
+    [string]$Model = 'opus',
+    [int]$MaxShifts = 0,
+    [int]$HangMinutes = 60,
+    [string]$Prompt
+)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\common.ps1"
+
+$Run = (Resolve-Path $Run).Path
+$game = "$Run\game"
+$plugin = (Resolve-Path "$PSScriptRoot\..\..\plugins\pstack").Path
+$log = "$Run\logs\supervisor.log"
+
+function Write-Log([string]$Text) {
+    $line = '{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Text
+    Write-Host $line
+    Add-Content -Path $log -Value $line -Encoding utf8
+}
+
+function Get-RunProcess([string]$Name) {
+    # Processes started for this run, found by the run's own folder on their command line.
+    $folder = [regex]::Escape($Run.Replace('\', '/').ToLower()) + '(/|"|\s|$)'
+    Get-CimInstance Win32_Process -Filter "Name='$Name'" |
+        Where-Object { $_.CommandLine -and $_.CommandLine.Replace('\', '/').ToLower() -match $folder }
+}
+
+function Stop-Tree([int]$Id) { & taskkill /PID $Id /T /F 2>&1 | Out-Null }
+
+# Checks that would otherwise only fail once you've gone.
+if (-not (Test-Path "$game\.run\RULES.md")) { throw "$Run isn't a run folder. Make one with new-run.ps1." }
+$brief = (Get-Content "$game\.run\BRIEF.md" -Raw -Encoding utf8) -replace '(?s)<!--.*?-->', ''
+if ($brief -match 'TODO') { throw "Finish the brief first: $game\.run\BRIEF.md still has a TODO." }
+if (-not (& claude auth status | ConvertFrom-Json).loggedIn) { throw 'Claude Code is signed out. Run: claude auth login' }
+
+$lock = $null
+try { $lock = [IO.File]::Open("$Run\logs\.lock", 'OpenOrCreate', 'ReadWrite', 'None') }
+catch { throw 'This run is already going in another window.' }
+
+Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);' -ErrorAction SilentlyContinue
+[void][Win32.Power]::SetThreadExecutionState([uint32]'0x80000001')
+
+$env:UNITY_NO_BANNER = '1'
+$env:UNITY_NON_INTERACTIVE = '1'
+if (-not $Prompt) { $Prompt = Get-Content "$game\.run\KICKOFF.md" -Raw }
+
+$claude = $null
+$shift = @(Get-ChildItem "$Run\logs" -Filter 'shift-*.jsonl').Count
+$done = 0; $failures = 0; $idle = 0
+Write-Log "Run started with $Model. To stop after a shift, create $Run\STOP"
+try {
+    while ($true) {
+        if (Test-Path "$Run\STOP") { Write-Log 'Found STOP.'; break }
+        if (Test-Path "$game\.run\DONE") { Write-Log 'The agents say the game is done.'; break }
+        if ($MaxShifts -and $done -ge $MaxShifts) { Write-Log "Finished $done shift(s)."; break }
+
+        $shift++
+        $file = '{0}\logs\shift-{1:000}' -f $Run, $shift
+        $before = Invoke-Git $game rev-parse HEAD
+        Write-Text "$file.prompt.txt" $Prompt
+        Write-Log "Shift $shift started."
+
+        # User settings are left out so the ask-first rules in ~/.claude don't apply to the run.
+        $arguments = @(
+            '-p', '--model', $Model, '--permission-mode', 'auto',
+            '--setting-sources', 'project,local', '--plugin-dir', "`"$plugin`"", '--add-dir', "`"$Run`"",
+            '--output-format', 'stream-json', '--verbose'
+        )
+        $claude = Start-Process claude -ArgumentList $arguments -WorkingDirectory $game -PassThru -NoNewWindow `
+            -RedirectStandardInput "$file.prompt.txt" -RedirectStandardOutput "$file.jsonl" -RedirectStandardError "$file.err.txt"
+        [void]$claude.Handle   # keeps the exit code readable
+
+        $hung = $false; $size = -1; $changed = Get-Date
+        while (-not $claude.WaitForExit(15000)) {
+            $now = (Get-Item "$file.jsonl").Length
+            if ($now -ne $size) { $size = $now; $changed = Get-Date }
+            elseif (((Get-Date) - $changed).TotalMinutes -ge $HangMinutes) { $hung = $true; Stop-Tree $claude.Id; break }
+        }
+        $result = Get-Content "$file.jsonl" -Encoding utf8 | Where-Object { $_ -match '"type":"result"' } |
+            Select-Object -Last 1 | ForEach-Object { $_ | ConvertFrom-Json }
+        $claude = $null
+
+        foreach ($editor in Get-RunProcess 'Unity.exe') {
+            Write-Log "Closing a Unity Editor the shift left open ($($editor.ProcessId))."
+            Stop-Tree $editor.ProcessId
+        }
+
+        $failed = $hung -or -not $result -or $result.is_error
+        $commits = [int](Invoke-Git $game rev-list --count "$before..HEAD")
+        if ($failed) {
+            $failures++
+            $why = if ($hung) { "no activity for $HangMinutes minutes" } elseif ($result) { "$($result.result)" } else { (Get-Content "$file.err.txt" -Raw) }
+            # Short waits, so the run picks up soon after a usage limit resets.
+            $wait = @(1, 5, 15)[[math]::Min($failures, 3) - 1]
+            Write-Log "Shift $shift stopped early with $commits commit(s): $("$why".Trim()). Trying again in $wait minute(s)."
+            for ($i = 0; $i -lt $wait * 4 -and -not (Test-Path "$Run\STOP"); $i++) { Start-Sleep 15 }
+            continue
+        }
+        $failures = 0; $done++
+        Write-Log "Shift $shift finished: $commits commit(s), $(@($result.permission_denials).Count) blocked action(s)."
+        if ($commits) { $idle = 0 } else { $idle++ }
+        if ($idle -ge 3) { Write-Log 'Three shifts in a row changed nothing, so the run is stopping. Read .run\STATUS.md.'; break }
+    }
+}
+finally {
+    if ($claude -and -not $claude.HasExited) { Stop-Tree $claude.Id }
+    [void][Win32.Power]::SetThreadExecutionState([uint32]'0x80000000')
+    $lock.Dispose()
+    Write-Log 'Run stopped.'
+}
