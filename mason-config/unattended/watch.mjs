@@ -57,7 +57,7 @@ function lines(event) {
   if (event.type === "user" && Array.isArray(event.message?.content)) {
     return event.message.content.filter((part) => part.is_error).map((part) => {
       const text = Array.isArray(part.content) ? part.content.map((c) => c.text ?? "").join(" ") : part.content;
-      return `${who} ${paint(31, `problem: ${oneLine(text, 160)}`)}`;
+      return `${who} ${paint(90, `(that step didn't work: ${oneLine(text, 100)})`)}`;
     });
   }
   return [];
@@ -86,11 +86,19 @@ function readNew() {
 const supervisorLog = join(logs, "supervisor.log");
 const supervisorLines = () =>
   existsSync(supervisorLog) ? readFileSync(supervisorLog, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean) : [];
+// Red is kept for a whole shift failing. Agents recover from single failed steps by themselves.
+const showSupervisor = (line) => {
+  console.log(paint(line.includes("stopped early") ? 31 : 32, line));
+  if (!line.endsWith("Run stopped.")) return;
+  const last = supervisorLines().filter((l) => / Shift \d+ (finished|stopped early)/.test(l)).at(-1);
+  const ok = last?.includes("finished");
+  console.log(paint(ok ? 32 : 31, `\nThis run is over, and its last shift ${ok ? "finished normally" : "did not finish"}. Nothing is running now.`));
+  console.log(`What it did: ${join(run, "game", ".run", "REPORT.md")}\nPress Ctrl+C to close.`);
+};
 const clock = () => paint(90, new Date().toTimeString().slice(0, 8));
 
 console.log(`Watching ${run}. Press Ctrl+C to stop watching. The run carries on.\n`);
-let seen = supervisorLines().length;
-for (const line of supervisorLines().slice(-3)) console.log(paint(32, line));
+let seen = Math.max(0, supervisorLines().length - 3);
 
 function tick(first) {
   const latest = newestShift();
@@ -106,7 +114,7 @@ function tick(first) {
     for (const line of first ? found.slice(-HISTORY) : found) console.log(first ? line : `${clock()} ${line}`);
   }
   const now = supervisorLines();
-  for (const line of now.slice(seen)) console.log(paint(32, line));
+  for (const line of now.slice(seen)) showSupervisor(line);
   seen = now.length;
 }
 
