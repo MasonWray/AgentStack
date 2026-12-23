@@ -16,7 +16,8 @@ To stop it:   create a file named STOP in the run folder (it finishes the curren
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string]$Run,
-    [string]$Model = 'opus',
+    [string]$Model = 'claude-opus-5-6',
+    [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')] [string]$Effort = 'high',
     [int]$MaxShifts = 0,
     [int]$HangMinutes = 60,
     [double]$WrapUpHours = 3,
@@ -66,12 +67,17 @@ $env:UNITY_NON_INTERACTIVE = '1'
 # The hang check below catches one that's really stuck.
 $env:CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0'
 $env:CLAUDE_CODE_USE_POWERSHELL_TOOL = '1'
+# Every agent runs on the same model and effort. Without these, AgentStack picks a model per
+# role, a name like "opus" can mean an older version, and effort falls back to medium.
+$env:CLAUDE_CODE_SUBAGENT_MODEL = $Model
+$env:CLAUDE_CODE_SUBAGENT_MODEL_FORCE = '1'
+$env:CLAUDE_CODE_EFFORT_LEVEL = $Effort
 if (-not $Prompt) { $Prompt = Get-Content "$game\.run\KICKOFF.md" -Raw }
 
 $claude = $null
 $shift = @(Get-ChildItem "$Run\logs" -Filter 'shift-*.jsonl').Count
 $done = 0; $failures = 0; $idle = 0
-Write-Log "Run started with $Model. To stop after a shift, create $Run\STOP"
+Write-Log "Run started with $Model at $Effort effort. To stop after a shift, create $Run\STOP"
 try {
     while ($true) {
         if (Test-Path "$Run\STOP") { Write-Log 'Found STOP.'; break }
