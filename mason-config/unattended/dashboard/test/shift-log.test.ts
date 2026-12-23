@@ -62,6 +62,11 @@ describe("agents", () => {
     expect(worker(log, "a1")).toMatchObject({ status: "finished", endedAt: ms("10:09:00") });
   });
 
+  test("that never started don't count as working", () => {
+    const log = logOf(started[0]!, result("a1", { time: "10:00:05", error: "Permission denied" }));
+    expect(worker(log, "a1")).toMatchObject({ status: "failed", endedAt: ms("10:00:05"), steps: 0 });
+  });
+
   test("go back to working when given more to do", () => {
     const log = logOf(...started, taskEnds("a1", "failed", "10:09:00"));
     expect(worker(log, "a1")?.status).toBe("failed");

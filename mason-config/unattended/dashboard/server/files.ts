@@ -5,7 +5,7 @@ const CHUNK = 1024 * 1024;
 const NEWLINE = 10;
 
 const isMissingOrBusy = (error: unknown) =>
-  error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "EBUSY");
+  error instanceof Error && "code" in error && ["ENOENT", "EBUSY", "EPERM"].includes(String(error.code));
 
 /** Reads the whole lines added to a growing file since the last read. */
 export class LineTail {

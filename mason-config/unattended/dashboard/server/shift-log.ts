@@ -137,6 +137,12 @@ export class ShiftLog {
       const call = string(part.tool_use_id);
       if (call) this.#openCalls.delete(call);
       if (part.is_error !== true) continue;
+      const refused = this.#workers.get(call ?? "");
+      if (refused) {
+        // The call that starts an agent failed, so there never was one.
+        refused.status = "failed";
+        refused.endedAt = this.lastActivityAt;
+      }
       const text = Array.isArray(part.content) ? list(part.content).map((c) => string(c.text) ?? "").join(" ") : part.content;
       this.#say(this.#worker(event), "failed", oneLine(text, 300));
     }
