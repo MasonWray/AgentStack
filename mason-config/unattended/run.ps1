@@ -51,7 +51,12 @@ function Get-RunProcess([string]$Name) {
         Where-Object { $_.CommandLine -and $_.CommandLine.Replace('\', '/').ToLower() -match $folder }
 }
 
-function Stop-Tree([int]$Id) { & taskkill /PID $Id /T /F 2>&1 | Out-Null }
+function Stop-Tree([int]$Id) {
+    # taskkill complains when a program is already gone, such as an Editor's helper that closed with it.
+    # Under 'Stop', that complaint would end the whole run.
+    $ErrorActionPreference = 'Continue'
+    & taskkill /PID $Id /T /F 2>&1 | Out-Null
+}
 
 # Checks that would otherwise only fail once you've gone.
 if (-not (Test-Path "$game\.run\RULES.md")) { throw "$Run isn't a run folder. Make one with new-run.ps1." }
