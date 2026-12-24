@@ -19,6 +19,7 @@ param(
     [string]$Model = 'claude-opus-5-6',
     [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')] [string]$Effort = 'high',
     [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')] [string]$MinEffort = 'medium',
+    [ValidateRange(100000, 900000)] [int]$TrimAt = 250000,
     [int]$MaxShifts = 0,
     [int]$HangMinutes = 60,
     [double]$WrapUpHours = 3,
@@ -91,10 +92,16 @@ $env:CLAUDE_CODE_SUBAGENT_MODEL_FORCE = '1'
 Remove-Item Env:CLAUDE_CODE_EFFORT_LEVEL -ErrorAction SilentlyContinue
 $env:UNATTENDED_KIT = $PSScriptRoot.Replace('\', '/')
 $env:UNATTENDED_EFFORTS = $allowed -join ' '
+$env:UNATTENDED_RUN = $Run.Replace('\', '/')
+# Claude Code trims an agent's context to a summary about 33,000 tokens before this window is full.
+$env:CLAUDE_CODE_AUTO_COMPACT_WINDOW = "$($TrimAt + 33000)"
 if (-not $Prompt) { $Prompt = Get-Content "$game\.run\KICKOFF.md" -Raw }
 if ($allowed.Count -gt 1) {
     $Prompt = $Prompt.TrimEnd() + "`n`n" + (Get-Content "$PSScriptRoot\agent-effort.md" -Raw).Replace('{min}', $MinEffort).Replace('{max}', $Effort)
 }
+$Prompt = $Prompt.TrimEnd() + "`n`n" + @"
+Everyone's context, yours included, is trimmed to a summary at about $TrimAt tokens. Give each agent one piece of work, and start a fresh agent for the next. Keep STATUS.md current as you go, and read it again if your context starts with a summary.
+"@
 
 $claude = $null
 $shift = @(Get-ChildItem "$Run\logs" -Filter 'shift-*.jsonl').Count
