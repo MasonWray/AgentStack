@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Agent",
+        "hooks": [{ "type": "command", "command": "node \"$UNATTENDED_KIT/agent-effort.mjs\"" }]
+      }
+    ]
+  }
+}

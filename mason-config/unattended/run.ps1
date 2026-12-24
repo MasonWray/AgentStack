@@ -18,6 +18,7 @@ param(
     [Parameter(Mandatory)] [string]$Run,
     [string]$Model = 'claude-opus-5-6',
     [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')] [string]$Effort = 'high',
+    [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')] [string]$MinEffort = 'medium',
     [int]$MaxShifts = 0,
     [int]$HangMinutes = 60,
     [double]$WrapUpHours = 3,
@@ -58,7 +59,11 @@ function Stop-Tree([int]$Id) {
     & taskkill /PID $Id /T /F 2>&1 | Out-Null
 }
 
+$levels = 'low', 'medium', 'high', 'xhigh', 'max'
+$allowed = @($levels | Where-Object { $levels.IndexOf($_) -ge $levels.IndexOf($MinEffort) -and $levels.IndexOf($_) -le $levels.IndexOf($Effort) })
+
 # Checks that would otherwise only fail once you've gone.
+if (-not $allowed) { throw "-MinEffort $MinEffort is above -Effort $Effort." }
 if (-not (Test-Path "$game\.run\RULES.md")) { throw "$Run isn't a run folder. Make one with new-run.ps1." }
 $brief = (Get-Content "$game\.run\BRIEF.md" -Raw -Encoding utf8) -replace '(?s)<!--.*?-->', ''
 if ($WrapUpHours -le 0 -or $StopHours -le $WrapUpHours) { throw '-StopHours must be more than -WrapUpHours, and both more than 0.' }
@@ -78,17 +83,24 @@ $env:UNITY_NON_INTERACTIVE = '1'
 # The hang check below catches one that's really stuck.
 $env:CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0'
 $env:CLAUDE_CODE_USE_POWERSHELL_TOOL = '1'
-# Every agent runs on the same model and effort. Without these, AgentStack picks a model per
-# role, a name like "opus" can mean an older version, and effort falls back to medium.
+# Every agent runs on the same model. Without these, AgentStack picks a model per role, and a
+# name like "opus" can mean an older version.
 $env:CLAUDE_CODE_SUBAGENT_MODEL = $Model
 $env:CLAUDE_CODE_SUBAGENT_MODEL_FORCE = '1'
-$env:CLAUDE_CODE_EFFORT_LEVEL = $Effort
+# This variable would force one level on every agent and hide the Agent tool's effort setting.
+Remove-Item Env:CLAUDE_CODE_EFFORT_LEVEL -ErrorAction SilentlyContinue
+$env:UNATTENDED_KIT = $PSScriptRoot.Replace('\', '/')
+$env:UNATTENDED_EFFORTS = $allowed -join ' '
 if (-not $Prompt) { $Prompt = Get-Content "$game\.run\KICKOFF.md" -Raw }
+if ($allowed.Count -gt 1) {
+    $Prompt = $Prompt.TrimEnd() + "`n`n" + (Get-Content "$PSScriptRoot\agent-effort.md" -Raw).Replace('{min}', $MinEffort).Replace('{max}', $Effort)
+}
 
 $claude = $null
 $shift = @(Get-ChildItem "$Run\logs" -Filter 'shift-*.jsonl').Count
 $done = 0; $failures = 0; $idle = 0
-Write-Log "Run started with $Model at $Effort effort. To wind down, create $Run\STOP"
+$range = if ($allowed.Count -gt 1) { "$MinEffort to $Effort" } else { $Effort }
+Write-Log "Run started with $Model at $range effort. To wind down, create $Run\STOP"
 try {
     while ($true) {
         if (Test-Path "$Run\STOP") { Write-Log 'Found STOP.'; break }
@@ -106,7 +118,8 @@ try {
 
         # User settings are left out so the ask-first rules in ~/.claude don't apply to the run.
         $arguments = @(
-            '-p', '--model', $Model, '--permission-mode', 'auto',
+            '-p', '--model', $Model, '--effort', $Effort, '--permission-mode', 'auto',
+            '--settings', "`"$PSScriptRoot\run-settings.json`"",
             '--setting-sources', 'project,local', '--plugin-dir', "`"$plugin`"", '--add-dir', "`"$Run`"",
             '--output-format', 'stream-json', '--verbose'
         )

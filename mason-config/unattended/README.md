@@ -24,7 +24,8 @@ Each shift is a fresh Claude session that picks up from the files in the copy. T
 | Option | Default | What it does |
 | --- | --- | --- |
 | `-Model` | `claude-opus-5-6` | The model for every agent. Use a full name, since a short one like `opus` can mean an older version. |
-| `-Effort` | `high` | The effort level for every agent. |
+| `-Effort` | `high` | The coordinator's effort level, and the highest an agent can get. |
+| `-MinEffort` | `medium` | The lowest level the coordinator can give an agent. It chooses by the guide in `agent-effort.md`, and `agent-effort.mjs` refuses any other level. Use `-MinEffort high` to run every agent at high. |
 | `-MaxShifts` | no limit | Stop after this many finished shifts. `-MaxShifts 1` makes a good first try. |
 | `-HangMinutes` | 60 | Restart a shift that has been silent this long. |
 | `-WrapUpHours` | 3 | Agents finish up, merge and hand over to a fresh shift after this long. |
