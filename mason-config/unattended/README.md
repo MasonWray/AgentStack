@@ -40,7 +40,7 @@ Each shift is a fresh Claude session that picks up from the files in the copy. T
 | Play it | Open `C:\runs\<name>\build` |
 | Change its direction | Add a note under "New" in `.run\INBOX.md` |
 | Do either from your phone | Run `claude remote-control` in a second window, in `C:\runs\<name>\game`, and ask that session. Have it write to the inbox rather than change the game. |
-| Stop after this shift | Create a file named `STOP` in `C:\runs\<name>` |
+| Wind it down | Create a file named `STOP` in `C:\runs\<name>`. The coordinator sees it the next time an agent reports back, then starts nothing new, lets running work finish and hands over. No other shift starts. Delete the file before starting the run again. |
 | Stop now | Ctrl+C in the window |
 
 ## Dashboard

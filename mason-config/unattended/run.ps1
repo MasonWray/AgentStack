@@ -7,7 +7,7 @@ Each shift is a new headless session that picks up from the files in the run's r
 After a crash, a usage limit or a hang, it waits and starts another. Rerun the same command
 after a restart of the computer and it carries on. It keeps the computer awake while it runs.
 
-To stop it:   create a file named STOP in the run folder (it finishes the current shift first),
+To stop it:   create a file named STOP in the run folder (the current shift winds down first),
               or press Ctrl+C to stop now.
 
 .EXAMPLE
@@ -83,7 +83,7 @@ if (-not $Prompt) { $Prompt = Get-Content "$game\.run\KICKOFF.md" -Raw }
 $claude = $null
 $shift = @(Get-ChildItem "$Run\logs" -Filter 'shift-*.jsonl').Count
 $done = 0; $failures = 0; $idle = 0
-Write-Log "Run started with $Model at $Effort effort. To stop after a shift, create $Run\STOP"
+Write-Log "Run started with $Model at $Effort effort. To wind down, create $Run\STOP"
 try {
     while ($true) {
         if (Test-Path "$Run\STOP") { Write-Log 'Found STOP.'; break }
