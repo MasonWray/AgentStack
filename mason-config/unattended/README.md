@@ -6,6 +6,10 @@ The usual ask-first rules still apply everywhere else. Only sessions started by 
 
 ## Start a run
 
+The easiest way is to ask Claude to use the `prepare-for-unattended-run` skill. It does the steps below, writes the brief, adapts the game's docs and tests the setup.
+
+By hand:
+
 ```powershell
 & "F:\Projects\AgentStack\mason-config\unattended\new-run.ps1" -Game "F:\Projects\Evil Cat Software\Nanite"
 ```
@@ -13,7 +17,8 @@ The usual ask-first rules still apply everywhere else. Only sessions started by 
 This makes `C:\runs\nanite-<date>`. Add `-GitHub EvilCatSoftware` to also create a private GitHub repo for the copy. Then:
 
 1. Fill in `C:\runs\<name>\game\.run\BRIEF.md`. It matters more than anything else here, because agents settle whatever it leaves out.
-2. Start the run in a normal PowerShell window and leave it open:
+2. Add `-DryRun` to the command in step 3. One agent reads the setup and reports what's wrong with it. It changes nothing.
+3. Start the run in a normal PowerShell window and leave it open:
 
    ```powershell
    & "F:\Projects\AgentStack\mason-config\unattended\run.ps1" -Run "C:\runs\<name>"
@@ -80,7 +85,10 @@ The copy can't push to the real repository. To review a run there, fetch from th
 
 ```powershell
 git -C "F:\Projects\Evil Cat Software\Nanite" fetch "C:\runs\<name>\game" main:feature/<name>
+git -C "F:\Projects\Evil Cat Software\Nanite" lfs fetch "file:///C:/runs/<name>/game" feature/<name>
 ```
+
+The second line brings the large files, for a game that uses Git LFS. Without it, switching to the branch fails with "smudge filter lfs failed".
 
 Leave out the run's setup before merging: `.run/`, `.claude/` and the lines at the top of `CLAUDE.md`.
 
@@ -92,6 +100,8 @@ Leave out the run's setup before merging: `.run/`, `.claude/` and the lines at t
 | `watch.mjs` | Shows what the coordinator and each agent are doing, live |
 | `dashboard/` | The same in a browser |
 | `template/RULES.md` | The rules agents follow in a run |
+| `template/bin/` | `slot.sh` shares the PC between agents, four Unity Editors at a time. `pc-idle.ps1` says whether someone is using it. |
+| `dry-run.md` | What `-DryRun` asks |
 | `template/BRIEF.md`, `template/KICKOFF.md` | The brief to fill in, and the prompt each shift starts with |
 | `skills/game-art/` | How agents make art: code, shaders and Blender first, local AI generation last |
 | `skills/game-sound/` | How agents find, make and check audio: free downloads first, then code, then local AI generation |

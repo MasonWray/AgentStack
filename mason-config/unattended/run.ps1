@@ -12,10 +12,15 @@ To stop it:   create a file named STOP in the run folder (the current shift wind
 
 .EXAMPLE
 .\run.ps1 -Run C:\runs\nanite-1223
+
+.EXAMPLE
+.\run.ps1 -Run C:\runs\nanite-1223 -DryRun
+Has one agent read the setup and report what's wrong with it. It changes nothing and isn't a shift.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string]$Run,
+    [switch]$DryRun,
     [string]$Model = 'claude-opus-5-6',
     [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')] [string]$Effort = 'high',
     [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')] [string]$MinEffort = 'medium',
@@ -103,6 +108,45 @@ $Prompt = $Prompt.TrimEnd() + "`n`n" + @"
 Everyone's context, yours included, is trimmed to a summary at about $TrimAt tokens. Give each agent one piece of work, and start a fresh agent for the next. Keep STATUS.md current as you go, and read it again if your context starts with a summary.
 "@
 
+# User settings are left out so the ask-first rules in ~/.claude don't apply to the run.
+$arguments = @(
+    '-p', '--model', $Model, '--effort', $Effort, '--permission-mode', 'auto',
+    '--settings', "`"$PSScriptRoot\run-settings.json`"",
+    '--setting-sources', 'project,local', '--plugin-dir', "`"$plugin`"", '--add-dir', "`"$Run`"",
+    '--output-format', 'stream-json', '--verbose'
+)
+function Start-Session([string]$File, [string]$Text) {
+    Write-Text "$File.prompt.txt" $Text
+    $process = Start-Process claude -ArgumentList $arguments -WorkingDirectory $game -PassThru -NoNewWindow `
+        -RedirectStandardInput "$File.prompt.txt" -RedirectStandardOutput "$File.jsonl" -RedirectStandardError "$File.err.txt"
+    [void]$process.Handle   # keeps the exit code readable
+    $process
+}
+function Get-SessionResult([string]$File) {
+    Get-Content "$File.jsonl" -Encoding utf8 | Where-Object { $_ -match '"type":"result"' } |
+        Select-Object -Last 1 | ForEach-Object { $_ | ConvertFrom-Json }
+}
+
+if ($DryRun) {
+    $file = "$Run\logs\dry-run"
+    $before = "$(Invoke-Git $game rev-parse HEAD) $(Invoke-Git $game status --porcelain)"
+    Write-Host 'Dry run started. It takes a few minutes.'
+    $claude = Start-Session $file (Get-Content "$PSScriptRoot\dry-run.md" -Raw)
+    try {
+        if (-not $claude.WaitForExit(900000)) { throw "The dry run took over 15 minutes, so it was stopped. See $file.jsonl" }
+        $result = Get-SessionResult $file
+        if (-not $result -or $result.is_error) { throw "The dry run failed: $($result.result) $(Get-Content "$file.err.txt" -Raw)" }
+        Write-Host "`n$($result.result)`n"
+        Write-Host "Blocked actions: $(@($result.permission_denials).Count)"
+        if ("$(Invoke-Git $game rev-parse HEAD) $(Invoke-Git $game status --porcelain)" -ne $before) { Write-Warning 'The dry run changed the repository. Check git status and git log.' }
+    }
+    finally {
+        if (-not $claude.HasExited) { Stop-Tree $claude.Id }
+        $lock.Dispose()
+    }
+    return
+}
+
 $claude = $null
 $shift = @(Get-ChildItem "$Run\logs" -Filter 'shift-*.jsonl').Count
 $done = 0; $failures = 0; $idle = 0
@@ -120,19 +164,9 @@ try {
         $started = Get-Date
         $times = 'This shift started at {0:yyyy-MM-dd HH:mm}. Wrap-up time is {1:yyyy-MM-dd HH:mm}. The forced stop is at {2:yyyy-MM-dd HH:mm}.' -f
             $started, $started.AddHours($WrapUpHours), $started.AddHours($StopHours)
-        Write-Text "$file.prompt.txt" "$($Prompt.TrimEnd())`n`n$times`n"
         Write-Log "Shift $shift started."
 
-        # User settings are left out so the ask-first rules in ~/.claude don't apply to the run.
-        $arguments = @(
-            '-p', '--model', $Model, '--effort', $Effort, '--permission-mode', 'auto',
-            '--settings', "`"$PSScriptRoot\run-settings.json`"",
-            '--setting-sources', 'project,local', '--plugin-dir', "`"$plugin`"", '--add-dir', "`"$Run`"",
-            '--output-format', 'stream-json', '--verbose'
-        )
-        $claude = Start-Process claude -ArgumentList $arguments -WorkingDirectory $game -PassThru -NoNewWindow `
-            -RedirectStandardInput "$file.prompt.txt" -RedirectStandardOutput "$file.jsonl" -RedirectStandardError "$file.err.txt"
-        [void]$claude.Handle   # keeps the exit code readable
+        $claude = Start-Session $file "$($Prompt.TrimEnd())`n`n$times`n"
 
         $hung = $false; $late = $false; $size = -1; $changed = Get-Date
         while (-not $claude.WaitForExit(15000)) {
@@ -141,8 +175,7 @@ try {
             if ($now -ne $size) { $size = $now; $changed = Get-Date }
             elseif (((Get-Date) - $changed).TotalMinutes -ge $HangMinutes) { $hung = $true; Stop-Tree $claude.Id; break }
         }
-        $result = Get-Content "$file.jsonl" -Encoding utf8 | Where-Object { $_ -match '"type":"result"' } |
-            Select-Object -Last 1 | ForEach-Object { $_ | ConvertFrom-Json }
+        $result = Get-SessionResult $file
         $claude = $null
 
         foreach ($editor in Get-RunProcess 'Unity.exe') {

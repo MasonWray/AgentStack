@@ -31,6 +31,26 @@ Blender runs without a window, so several agents can use it at once. Write a Pyt
 - For Unity, export FBX with `apply_unit_scale=True, apply_scale_options="FBX_SCALE_ALL", axis_forward="-Z", axis_up="Y", bake_space_transform=True`. Check the scale and facing once in Unity before making a batch.
 - Set random seeds, so a rebuild gives the same asset.
 
+## People
+
+Realistic people come from MPFB, a Blender add-on that's installed here. `.claude/skills/game-art/scripts/make-human.py` makes a rigged body and exports it for Unity. **Tested 2026-12-24.**
+
+```bash
+"C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --factory-startup --python-exit-code 1 --python .claude/skills/game-art/scripts/make-human.py -- <out.fbx> muscle=0.7 age=0.6
+```
+
+- It gives you a bare body. Skin, hair, clothes and armor are separate work, and they're what people will notice. MPFB's own asset packs have skins, hair and some helmets, free and with no sign-in: `https://static.makehumancommunity.org/assets/assetpacks/index.html`. Read each pack's license. Model any other clothing in Blender around the body.
+- Dress the body, then delete the skin the clothes hide.
+- `HumanService` in the add-on's `services/humanservice.py` can also set a skin and fit clothes. It's the add-on's own code, so read it rather than guess.
+- Make many people by varying the shape settings, faces, clothes and colors. Keep one skeleton, so they all share animations.
+- Animation: free motion capture beats hand-keyed movement. MPFB can use a skeleton that matches the CMU library's. Mixamo needs a sign-in, so it's out.
+- A mesh from AI generation can't be animated, so never use one for a person or creature that moves.
+- Look at a face and hands up close, not only the whole figure from afar.
+
+## Surfaces and surroundings
+
+Poly Haven (`https://api.polyhaven.com`, no key needed, CC0) and ambientCG (CC0) have realistic textures, models and skies. Use their published APIs, never scrape their pages, and download only what you need.
+
 ## AI generation
 
 `scripts/comfy.mjs` drives the ComfyUI on this machine and starts it if needed. Jobs from several agents queue up on one GPU.

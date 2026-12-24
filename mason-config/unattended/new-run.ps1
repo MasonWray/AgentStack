@@ -36,7 +36,7 @@ $dirty = Invoke-Git $source status --porcelain
 if ($dirty) { Write-Warning "$source has uncommitted changes. The copy only gets what's committed." }
 $commit = Invoke-Git $source rev-parse --verify "$Ref^{commit}"
 
-New-Item -ItemType Directory -Force "$run\wt", "$run\logs", "$run\build" | Out-Null
+New-Item -ItemType Directory -Force "$run\wt", "$run\logs", "$run\build", "$run\scratch" | Out-Null
 Invoke-Git $run clone --quiet --no-hardlinks --no-checkout $source $copy
 Invoke-Git $copy checkout --quiet -B main $commit
 
@@ -50,7 +50,7 @@ Invoke-Git $copy config core.safecrlf false
 
 # Run files, imported at the top of CLAUDE.md so every session and subagent gets them.
 New-Item -ItemType Directory -Force "$copy\.run\shots", "$copy\.claude\skills" | Out-Null
-Copy-Item "$PSScriptRoot\template\*.md" "$copy\.run\"
+Copy-Item -Recurse "$PSScriptRoot\template\*" "$copy\.run\"
 Copy-Item -Recurse -Force "$PSScriptRoot\skills\*" "$copy\.claude\skills\"
 $files = [ordered]@{
     'STATUS.md'    = "# Status`n`nThe run hasn't started. This copy was made from commit $commit.`n"
@@ -86,5 +86,6 @@ if ($GitHub) {
 
 Write-Host "`nMade $copy from $(Split-Path $source -Leaf) at $($commit.Substring(0,7))."
 Write-Host "1. Fill in the brief:  notepad `"$copy\.run\BRIEF.md`""
-Write-Host "2. Start the run:      & `"$PSScriptRoot\run.ps1`" -Run `"$run`""
-Write-Host "3. Watch it live:      node `"$PSScriptRoot\watch.mjs`" `"$run`"   (in a second window)"
+Write-Host "2. Try the setup:      & `"$PSScriptRoot\run.ps1`" -Run `"$run`" -DryRun"
+Write-Host "3. Start the run:      & `"$PSScriptRoot\run.ps1`" -Run `"$run`""
+Write-Host "4. Watch it live:      node `"$PSScriptRoot\watch.mjs`" `"$run`"   (in a second window)"
