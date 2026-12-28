@@ -65,6 +65,7 @@ End earlier when a solid block of work is done. The session closes for good once
 - Only one agent at a time changes a given scene, prefab or anything in `ProjectSettings/`.
 - Remove worktrees and branches once merged. Keep `cut/` branches.
 - Scratch files, logs and test screenshots go in `../scratch/<task>/`, outside the repository.
+- **Label every image made for a comparison,** especially game screenshots, with what it's meant to represent, such as `Before: fog off` and `After: fog on`. Put the label in the image itself, in a strip outside the picture, and label every panel of a grid. When a tool will compare the pixels, keep the original unlabeled and label a copy.
 
 ## Machine
 
